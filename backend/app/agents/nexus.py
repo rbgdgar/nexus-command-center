@@ -59,7 +59,6 @@ Rules:
 
 
 class NexusAgent:
-
     def __init__(self):
         self.model = "qwen3:4b"
 
@@ -68,72 +67,89 @@ class NexusAgent:
         )
 
         self.tools = [
-            # System tools
+            # System
             get_system_info,
             get_cpu_usage,
             get_memory_usage,
             get_disk_usage,
             get_running_processes,
 
-            # File tools
+            # Files
             list_files,
             read_text_file,
             find_files,
 
-            # Git tools
+            # Git
             get_git_status,
             get_git_branch,
             get_recent_commits,
             get_git_diff,
 
-            # Docker tools
+            # Docker
             get_docker_version,
             list_docker_containers,
             list_docker_images,
         ]
 
         self.available_functions = {
-            # System tools
+            # System
             "get_system_info": get_system_info,
             "get_cpu_usage": get_cpu_usage,
             "get_memory_usage": get_memory_usage,
             "get_disk_usage": get_disk_usage,
             "get_running_processes": get_running_processes,
 
-            # File tools
+            # Files
             "list_files": list_files,
             "read_text_file": read_text_file,
             "find_files": find_files,
 
-            # Git tools
+            # Git
             "get_git_status": get_git_status,
             "get_git_branch": get_git_branch,
             "get_recent_commits": get_recent_commits,
             "get_git_diff": get_git_diff,
 
-            # Docker tools
+            # Docker
             "get_docker_version": get_docker_version,
             "list_docker_containers": list_docker_containers,
             "list_docker_images": list_docker_images,
         }
 
-    async def run(self, message: str) -> str:
-
+    async def run(
+        self,
+        message: str,
+        history: list[dict] | None = None,
+    ) -> str:
         messages = [
             {
                 "role": "system",
                 "content": SYSTEM_PROMPT,
-            },
+            }
+        ]
+
+        # Load previous conversation context.
+        if history:
+            for item in history:
+                if item["role"] in {"user", "assistant"}:
+                    messages.append(
+                        {
+                            "role": item["role"],
+                            "content": item["content"],
+                        }
+                    )
+
+        # Add the current user message.
+        messages.append(
             {
                 "role": "user",
                 "content": message,
-            },
-        ]
+            }
+        )
 
         max_iterations = 8
 
-        for iteration in range(max_iterations):
-
+        for _ in range(max_iterations):
             response = await self.client.chat(
                 model=self.model,
                 messages=messages,
@@ -142,13 +158,12 @@ class NexusAgent:
 
             messages.append(response.message)
 
-            # No tool requested means NEXUS has finished.
+            # No tool request means NEXUS has completed its response.
             if not response.message.tool_calls:
-                return response.message.content
+                return response.message.content or ""
 
-            # Execute every requested tool.
+            # Execute all requested tools.
             for tool_call in response.message.tool_calls:
-
                 function_name = tool_call.function.name
 
                 function_to_call = self.available_functions.get(
@@ -161,7 +176,8 @@ class NexusAgent:
                             "role": "tool",
                             "tool_name": function_name,
                             "content": (
-                                f"Tool '{function_name}' is not available."
+                                f"Tool '{function_name}' "
+                                "is not available."
                             ),
                         }
                     )
