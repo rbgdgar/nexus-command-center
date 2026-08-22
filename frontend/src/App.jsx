@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
 
 const API = "http://127.0.0.1:8000";
@@ -17,6 +17,11 @@ function App() {
   const [audit, setAudit] = useState([]);
   const [integrations, setIntegrations] = useState({ mcp: [], github: {} });
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
+  const [recording, setRecording] = useState(false);
+  const [voicePlayback, setVoicePlayback] = useState(false);
+  const recorderRef = useRef(null);
+  const chunksRef = useRef([]);
+  const cancelRecordingRef = useRef(false);
   const [memoryForm, setMemoryForm] = useState({
     category: "fact", key: "", content: "", importance: 5,
   });
@@ -139,12 +144,13 @@ function App() {
     setMessage("");
   }
 
-  async function sendMessage() {
-    if (!message.trim() || loading) return;
+  async function sendMessage(transcribedMessage = null) {
+    const text = typeof transcribedMessage === "string" ? transcribedMessage : message;
+    if (!text.trim() || loading) return;
 
     const userMessage = {
       role: "user",
-      content: message,
+      content: text,
     };
 
     setMessages((current) => [
@@ -152,7 +158,7 @@ function App() {
       userMessage,
     ]);
 
-    const outgoingMessage = message;
+    const outgoingMessage = text;
 
     setMessage("");
     setLoading(true);
@@ -181,6 +187,10 @@ function App() {
         },
       ]);
 
+      if (voicePlayback && "speechSynthesis" in window) {
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(data.response));
+      }
+
       await loadConversations();
     } catch (error) {
       setMessages((current) => [
@@ -196,6 +206,35 @@ function App() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function startRecording() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunksRef.current = [];
+    cancelRecordingRef.current = false;
+    const recorder = new MediaRecorder(stream);
+    recorderRef.current = recorder;
+    recorder.ondataavailable = (event) => chunksRef.current.push(event.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((track) => track.stop());
+      setRecording(false);
+      if (cancelRecordingRef.current) return;
+      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+      const form = new FormData();
+      form.append("audio", blob, "recording.webm");
+      const res = await fetch(`${API}/api/voice/transcribe`, { method: "POST", body: form });
+      if (!res.ok) return;
+      const data = await res.json();
+      setMessage(data.transcript);
+      await sendMessage(data.transcript);
+    };
+    recorder.start();
+    setRecording(true);
+  }
+
+  function stopRecording(cancel = false) {
+    cancelRecordingRef.current = cancel;
+    recorderRef.current?.stop();
   }
 
   function handleKeyDown(event) {
@@ -316,7 +355,10 @@ function App() {
               loadIntegrations();
             }}
           >Integrations</button>
-          <button>Settings</button>
+          <button
+            className={activePage === "voice" ? "active" : ""}
+            onClick={() => setActivePage("voice")}
+          >Voice Settings</button>
         </nav>
 
         <div className="sidebar-status">
@@ -351,6 +393,8 @@ function App() {
           <IntegrationsPage integrations={integrations} />
         ) : activePage === "agents" ? (
           <AgentsPage status={agentStatus} />
+        ) : activePage === "voice" ? (
+          <VoiceSettings playback={voicePlayback} setPlayback={setVoicePlayback} />
         ) : (
           <>
         <header className="header">
@@ -463,6 +507,12 @@ function App() {
           </div>
 
           <div className="input-area">
+            <button
+              className={recording ? "mic-button recording" : "mic-button"}
+              onClick={recording ? () => stopRecording(false) : startRecording}
+              disabled={loading}
+              title={recording ? "Stop and transcribe" : "Start push-to-talk"}
+            >{recording ? "Stop" : "Mic"}</button>
             <textarea
               value={message}
               onChange={(event) =>
@@ -479,6 +529,8 @@ function App() {
               {loading ? "..." : "Send"}
             </button>
           </div>
+
+          {recording && <button className="cancel-recording" onClick={() => stopRecording(true)}>Cancel recording</button>}
 
           <p className="hint">
             Enter to send • Shift + Enter for new line
@@ -628,6 +680,15 @@ function AgentsPage({ status }) {
       <section className="infra-grid">
         {Object.entries(status.infrastructure || {}).map(([name, item]) => <article key={name}><strong>{name}</strong><span className={item.available ? "available" : "unavailable"}>{item.available ? "Available" : "Not installed"}</span><code>{item.mode}</code></article>)}
       </section>
+    </>
+  );
+}
+
+function VoiceSettings({ playback, setPlayback }) {
+  return (
+    <>
+      <header className="header"><div><p className="eyebrow">LOCAL-FIRST AUDIO</p><h2>Voice Settings</h2><p className="description">Push-to-talk only. Always-listening and wake word are disabled.</p></div></header>
+      <section className="voice-settings"><label><input type="checkbox" checked={playback} onChange={(event) => setPlayback(event.target.checked)} /> Speak NEXUS responses using browser speech synthesis</label><p>Speech-to-text audio is sent only to the local NEXUS backend. Configure <code>NEXUS_VOICE_STT_PROVIDER=faster-whisper</code> for local transcription.</p></section>
     </>
   );
 }

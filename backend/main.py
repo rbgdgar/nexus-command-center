@@ -2,7 +2,7 @@ import sqlite3
 from typing import Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -48,12 +48,19 @@ from backend.app.integrations.github import GitHubProvider
 from backend.app.integrations.mcp import mcp_adapter
 from backend.app.integrations.infrastructure import infrastructure_status
 from backend.app.agents.specialists import list_specialist_agents
+from backend.app.voice.providers import (
+    DisabledSpeechToText,
+    DisabledTextToSpeech,
+    DisabledWakeWord,
+    FasterWhisperProvider,
+    VoiceService,
+)
 
 
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 
@@ -80,6 +87,14 @@ try:
 except (ValueError, TypeError):
     pass
 github_provider = GitHubProvider(settings.github_token)
+stt_provider = (
+    FasterWhisperProvider(settings.voice_model)
+    if settings.voice_stt_provider == "faster-whisper"
+    else DisabledSpeechToText()
+)
+voice_service = VoiceService(
+    stt_provider, DisabledTextToSpeech(), DisabledWakeWord()
+)
 
 nexus = NexusAgent()
 
@@ -113,7 +128,7 @@ class ApprovalDecision(BaseModel):
 async def root():
     return {
         "name": "NEXUS",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "status": "online",
     }
 
@@ -313,3 +328,22 @@ async def agents():
         "agents": list_specialist_agents(),
         "infrastructure": infrastructure_status(),
     }
+
+
+@app.get("/api/voice/status")
+async def voice_status():
+    return voice_service.status()
+
+
+@app.post("/api/voice/transcribe")
+async def transcribe_voice(audio: UploadFile):
+    media_type = audio.content_type or "application/octet-stream"
+    if not media_type.startswith("audio/"):
+        raise HTTPException(status_code=400, detail="An audio file is required")
+    try:
+        transcript = voice_service.transcribe(await audio.read(), media_type)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    return {"transcript": transcript}

@@ -263,6 +263,24 @@ textarea:focus {
   font-weight: 600;
 }
 
+.input-area .mic-button {
+  width: 70px;
+  background: #151b24;
+  color: #cdd4de;
+}
+
+.input-area .mic-button.recording {
+  color: #fff;
+  background: #7a3038;
+}
+
+.cancel-recording {
+  margin: 0 22px 8px;
+  border: 0;
+  background: transparent;
+  color: #e06767;
+}
+
 .input-area button:disabled {
   opacity: 0.5;
   cursor: wait;
@@ -598,6 +616,20 @@ textarea:focus {
 
 .infra-grid .available { color: #62d394; }
 .infra-grid .unavailable { color: #d9a45d; }
+
+.voice-settings {
+  margin-top: 32px;
+  background: #0f141b;
+  border: 1px solid #202733;
+  border-radius: 12px;
+  padding: 22px;
+  color: #cdd4de;
+}
+
+.voice-settings p {
+  color: #7f8998;
+  margin-top: 20px;
+}
 
 .project-title span {
   color: #62d394;

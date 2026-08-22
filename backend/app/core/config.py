@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     github_repository: str | None = None
     voice_stt_provider: str = "browser"
     voice_tts_provider: str = "browser"
+    voice_model: str = "base"
     automation_enabled: bool = True
 
 
