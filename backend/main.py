@@ -31,12 +31,18 @@ from backend.app.memory.long_term import (
     remember_fact,
     search_memory,
 )
+from backend.app.knowledge import (
+    get_index_status,
+    index_project,
+    initialize_project_knowledge,
+    search_project_knowledge,
+)
 
 
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="0.6.0",
+    version="0.7.0",
 )
 
 
@@ -54,6 +60,7 @@ app.add_middleware(
 
 initialize_database()
 initialize_memory()
+initialize_project_knowledge()
 
 nexus = NexusAgent()
 
@@ -83,7 +90,7 @@ class MemoryUpdate(BaseModel):
 async def root():
     return {
         "name": "NEXUS",
-        "version": "0.6.0",
+        "version": "0.7.0",
         "status": "online",
     }
 
@@ -206,3 +213,18 @@ async def delete_memory(memory_id: str):
     if not forget_memory(memory_id):
         raise HTTPException(status_code=404, detail="Memory not found")
     return Response(status_code=204)
+
+
+@app.get("/api/projects")
+async def projects():
+    return {"projects": [get_index_status()]}
+
+
+@app.post("/api/projects/index")
+async def refresh_project_index():
+    return index_project()
+
+
+@app.get("/api/projects/search")
+async def search_project(query: str = Query(min_length=2), limit: int = 5):
+    return {"results": search_project_knowledge(query, limit)}

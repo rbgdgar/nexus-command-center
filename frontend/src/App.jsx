@@ -11,6 +11,8 @@ function App() {
   const [conversationId, setConversationId] = useState(null);
   const [activePage, setActivePage] = useState("command");
   const [memories, setMemories] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [indexing, setIndexing] = useState(false);
   const [memoryForm, setMemoryForm] = useState({
     category: "fact", key: "", content: "", importance: 5,
   });
@@ -60,6 +62,22 @@ function App() {
     const res = await fetch(`${API}/api/memories`);
     const data = await res.json();
     setMemories(data.memories || []);
+  }
+
+  async function loadProjects() {
+    const res = await fetch(`${API}/api/projects`);
+    const data = await res.json();
+    setProjects(data.projects || []);
+  }
+
+  async function indexProject() {
+    setIndexing(true);
+    try {
+      await fetch(`${API}/api/projects/index`, { method: "POST" });
+      await loadProjects();
+    } finally {
+      setIndexing(false);
+    }
   }
 
   async function saveMemory(event) {
@@ -159,6 +177,7 @@ function App() {
     loadSystem();
     loadConversations();
     loadMemories();
+    loadProjects();
 
     const interval = setInterval(
       loadSystem,
@@ -223,7 +242,13 @@ function App() {
             Command Center
           </button>
 
-          <button>Projects</button>
+          <button
+            className={activePage === "projects" ? "active" : ""}
+            onClick={() => {
+              setActivePage("projects");
+              loadProjects();
+            }}
+          >Projects</button>
           <button>Agents</button>
           <button>System</button>
           <button
@@ -260,6 +285,8 @@ function App() {
             onSave={saveMemory}
             onDelete={deleteMemory}
           />
+        ) : activePage === "projects" ? (
+          <ProjectsPage projects={projects} indexing={indexing} onIndex={indexProject} />
         ) : (
           <>
         <header className="header">
@@ -459,6 +486,32 @@ function MemoryPage({ memories, form, setForm, onSave, onDelete }) {
           </article>
         ))}
         {memories.length === 0 && <p className="description">No long-term memories stored.</p>}
+      </section>
+    </>
+  );
+}
+
+function ProjectsPage({ projects, indexing, onIndex }) {
+  return (
+    <>
+      <header className="header">
+        <div>
+          <p className="eyebrow">LOCAL KNOWLEDGE</p>
+          <h2>Projects</h2>
+          <p className="description">Approved repositories available for local retrieval.</p>
+        </div>
+        <button className="page-action" onClick={onIndex} disabled={indexing}>
+          {indexing ? "Indexing..." : "Re-index"}
+        </button>
+      </header>
+      <section className="project-grid">
+        {projects.map((project) => (
+          <article className="project-card" key={project.id}>
+            <div className="project-title"><strong>{project.name}</strong><span>{project.status}</span></div>
+            <code>{project.root_path}</code>
+            <div className="project-stats"><span>{project.indexed_file_count} indexed files</span><span>{project.last_indexed_at || "Never indexed"}</span></div>
+          </article>
+        ))}
       </section>
     </>
   );

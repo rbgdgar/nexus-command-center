@@ -33,6 +33,11 @@ from backend.app.memory.long_term import (
     search_memory,
     update_memory,
 )
+from backend.app.knowledge import (
+    get_index_status,
+    index_project,
+    search_project_knowledge,
+)
 
 
 SYSTEM_PROMPT = """
@@ -65,6 +70,7 @@ Rules:
 10. Use long-term memory tools only for durable, useful information.
 11. Never store credentials, tokens, passwords, or other secrets.
 12. Never delete a memory unless the user explicitly asks you to.
+13. Search project knowledge for repository or code questions.
 """
 
 
@@ -104,6 +110,9 @@ class NexusAgent:
             list_memories,
             update_memory,
             forget_memory,
+            index_project,
+            search_project_knowledge,
+            get_index_status,
         ]
 
         self.available_functions = {
@@ -134,6 +143,9 @@ class NexusAgent:
             "list_memories": list_memories,
             "update_memory": update_memory,
             "forget_memory": forget_memory,
+            "index_project": index_project,
+            "search_project_knowledge": search_project_knowledge,
+            "get_index_status": get_index_status,
         }
 
     async def run(
