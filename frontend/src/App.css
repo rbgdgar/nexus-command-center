@@ -631,6 +631,65 @@ textarea:focus {
   margin-top: 20px;
 }
 
+.automation-form {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr 1fr 1fr auto;
+  gap: 8px;
+  margin: 32px 0 18px;
+}
+
+.automation-form input,
+.automation-form select {
+  background: #0f141b;
+  color: #e8edf4;
+  border: 1px solid #272f3c;
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.automation-form button,
+.automation-list button {
+  border: 1px solid #394455;
+  background: #e7ebf0;
+  color: #0c1117;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.automation-list {
+  display: grid;
+  gap: 10px;
+}
+
+.automation-list article {
+  background: #0f141b;
+  border: 1px solid #202733;
+  border-radius: 10px;
+  padding: 18px;
+}
+
+.automation-list article > div,
+.automation-list footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.automation-list span,
+.automation-list code,
+.automation-list p {
+  color: #7f8998;
+}
+
+.automation-list footer {
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+@media (max-width: 1200px) {
+  .automation-form { grid-template-columns: 1fr 1fr; }
+}
+
 .project-title span {
   color: #62d394;
   text-transform: uppercase;

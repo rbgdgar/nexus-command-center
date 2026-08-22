@@ -19,6 +19,8 @@ function App() {
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
   const [recording, setRecording] = useState(false);
   const [voicePlayback, setVoicePlayback] = useState(false);
+  const [automations, setAutomations] = useState([]);
+  const [automationHistory, setAutomationHistory] = useState([]);
   const recorderRef = useRef(null);
   const chunksRef = useRef([]);
   const cancelRecordingRef = useRef(false);
@@ -109,6 +111,39 @@ function App() {
   async function loadAgents() {
     const res = await fetch(`${API}/api/agents`);
     setAgentStatus(await res.json());
+  }
+
+  async function loadAutomations() {
+    const [jobsRes, historyRes] = await Promise.all([
+      fetch(`${API}/api/automations`),
+      fetch(`${API}/api/automations/history`),
+    ]);
+    setAutomations((await jobsRes.json()).jobs || []);
+    setAutomationHistory((await historyRes.json()).history || []);
+  }
+
+  async function createAutomation(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    await fetch(`${API}/api/automations`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(form)),
+    });
+    event.currentTarget.reset();
+    await loadAutomations();
+  }
+
+  async function toggleAutomation(job) {
+    await fetch(`${API}/api/automations/${job.id}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: !job.enabled }),
+    });
+    await loadAutomations();
+  }
+
+  async function runAutomation(job) {
+    await fetch(`${API}/api/automations/${job.id}/run`, { method: "POST" });
+    await Promise.all([loadAutomations(), loadSafety()]);
   }
 
   async function decideApproval(id, approved) {
@@ -255,6 +290,7 @@ function App() {
     loadSafety();
     loadIntegrations();
     loadAgents();
+    loadAutomations();
 
     const interval = setInterval(
       loadSystem,
@@ -359,6 +395,13 @@ function App() {
             className={activePage === "voice" ? "active" : ""}
             onClick={() => setActivePage("voice")}
           >Voice Settings</button>
+          <button
+            className={activePage === "automations" ? "active" : ""}
+            onClick={() => {
+              setActivePage("automations");
+              loadAutomations();
+            }}
+          >Automations</button>
         </nav>
 
         <div className="sidebar-status">
@@ -395,6 +438,8 @@ function App() {
           <AgentsPage status={agentStatus} />
         ) : activePage === "voice" ? (
           <VoiceSettings playback={voicePlayback} setPlayback={setVoicePlayback} />
+        ) : activePage === "automations" ? (
+          <AutomationsPage jobs={automations} history={automationHistory} onCreate={createAutomation} onToggle={toggleAutomation} onRun={runAutomation} />
         ) : (
           <>
         <header className="header">
@@ -689,6 +734,28 @@ function VoiceSettings({ playback, setPlayback }) {
     <>
       <header className="header"><div><p className="eyebrow">LOCAL-FIRST AUDIO</p><h2>Voice Settings</h2><p className="description">Push-to-talk only. Always-listening and wake word are disabled.</p></div></header>
       <section className="voice-settings"><label><input type="checkbox" checked={playback} onChange={(event) => setPlayback(event.target.checked)} /> Speak NEXUS responses using browser speech synthesis</label><p>Speech-to-text audio is sent only to the local NEXUS backend. Configure <code>NEXUS_VOICE_STT_PROVIDER=faster-whisper</code> for local transcription.</p></section>
+    </>
+  );
+}
+
+function AutomationsPage({ jobs, history, onCreate, onToggle, onRun }) {
+  return (
+    <>
+      <header className="header"><div><p className="eyebrow">CONTROLLED BACKGROUND WORK</p><h2>Automations</h2><p className="description">Persistent allow-listed jobs governed by tool safety policy.</p></div></header>
+      <form className="automation-form" onSubmit={onCreate}>
+        <input name="name" required placeholder="Task name" />
+        <input name="description" placeholder="Description or reminder text" />
+        <select name="job_type" defaultValue="system_health"><option value="system_health">System health</option><option value="project_health">Project health</option><option value="git_status">Git status</option><option value="docker_status">Docker status</option><option value="infrastructure_check">Infrastructure check</option><option value="research">Research</option><option value="reminder">Reminder</option></select>
+        <input name="schedule" required defaultValue="interval:3600" />
+        <input name="agent" defaultValue="NEXUS" />
+        <button type="submit">Schedule</button>
+      </form>
+      <section className="automation-list">
+        {jobs.map((job) => <article key={job.id}><div><strong>{job.name}</strong><span>{job.status}</span></div><p>{job.description}</p><code>{job.job_type} · {job.schedule} · next {job.next_run}</code><footer><button onClick={() => onToggle(job)}>{job.enabled ? "Disable" : "Enable"}</button><button onClick={() => onRun(job)} disabled={!job.enabled}>Run now</button></footer></article>)}
+        {jobs.length === 0 && <p className="description">No automations configured.</p>}
+      </section>
+      <h3 className="section-title">Execution logs</h3>
+      <section className="audit-list">{history.map((item) => <div key={item.id}><span>{item.started_at}</span><strong>{item.job_id}</strong><code>{item.status}</code></div>)}</section>
     </>
   );
 }

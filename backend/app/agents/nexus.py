@@ -49,6 +49,7 @@ from backend.app.integrations.infrastructure import (
     list_kubernetes_events, list_kubernetes_namespaces, list_kubernetes_pods,
     list_kubernetes_services, plan_terraform, validate_terraform,
 )
+from backend.app.core.logging import log_event
 
 
 SYSTEM_PROMPT = """
@@ -178,6 +179,7 @@ class NexusAgent:
         history: list[dict] | None = None,
         relevant_memories: list[dict] | None = None,
     ) -> str:
+        log_event("agent_request", history_count=len(history or []), memory_count=len(relevant_memories or []))
         messages = [
             {
                 "role": "system",
@@ -222,11 +224,15 @@ class NexusAgent:
         max_iterations = 8
 
         for _ in range(max_iterations):
-            response = await self.client.chat(
-                model=self.model,
-                messages=messages,
-                tools=self.tools,
-            )
+            try:
+                response = await self.client.chat(
+                    model=self.model,
+                    messages=messages,
+                    tools=self.tools,
+                )
+            except Exception as error:
+                log_event("model_failure", provider="ollama", model=self.model, error=str(error))
+                raise
 
             messages.append(response.message)
 
@@ -237,6 +243,7 @@ class NexusAgent:
             # Execute all requested tools.
             for tool_call in response.message.tool_calls:
                 function_name = tool_call.function.name
+                log_event("tool_request", tool=function_name)
 
                 function_to_call = self.available_functions.get(function_name)
 
@@ -265,6 +272,7 @@ class NexusAgent:
                         )
 
                 except Exception as error:
+                    log_event("tool_failure", tool=function_name, error=str(error))
                     result = {
                         "error": str(error),
                         "tool": function_name,

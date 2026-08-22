@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from backend.app.memory.store import DATABASE_PATH
+from backend.app.core.logging import log_event
 
 
 class RiskLevel(str, Enum):
@@ -100,6 +101,7 @@ class ApprovalManager:
         if not definition:
             return {"error": f"Tool '{tool_name}' is not registered"}
         if definition.risk_level == RiskLevel.DESTRUCTIVE:
+            log_event("approval_blocked", tool=tool_name, risk_level=definition.risk_level.value)
             self._audit(tool_name, arguments, "blocked", "Destructive tools are disabled")
             return {"state": "blocked", "reason": "Destructive tools are disabled by policy"}
         if definition.approval_required:
@@ -128,6 +130,7 @@ class ApprovalManager:
                 (approval_id, proposed, tool_name, self._safe_json(arguments), target, definition.risk_level.value, now),
             )
         self._audit(tool_name, arguments, "pending", {"approval_id": approval_id})
+        log_event("approval_requested", tool=tool_name, approval_id=approval_id, risk_level=definition.risk_level.value)
         return {
             "state": "approval_required", "approval_id": approval_id,
             "proposed_action": proposed, "tool": tool_name, "arguments": arguments,
@@ -161,6 +164,7 @@ class ApprovalManager:
                 (state, now, self._safe_json(result), approval_id),
             )
         self._audit(row["tool"], arguments, state, result)
+        log_event("approval_resolved", tool=row["tool"], approval_id=approval_id, state=state)
         return {"id": approval_id, "state": state, "result": result}
 
     def list_approvals(self, state: str | None = None) -> list[dict]:

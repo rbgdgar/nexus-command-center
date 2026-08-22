@@ -55,12 +55,14 @@ from backend.app.voice.providers import (
     FasterWhisperProvider,
     VoiceService,
 )
+from backend.app.automation.scheduler import JOB_TYPES, TaskScheduler
+from backend.app.core.logging import log_event
 
 
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="1.1.0",
+    version="1.2.0",
 )
 
 
@@ -95,6 +97,8 @@ stt_provider = (
 voice_service = VoiceService(
     stt_provider, DisabledTextToSpeech(), DisabledWakeWord()
 )
+task_scheduler = TaskScheduler(approval_manager.execute_or_request)
+task_scheduler.initialize()
 
 nexus = NexusAgent()
 
@@ -124,11 +128,24 @@ class ApprovalDecision(BaseModel):
     approved: bool
 
 
+class AutomationCreate(BaseModel):
+    name: str
+    description: str = ""
+    schedule: str
+    agent: str = "NEXUS"
+    job_type: str
+    enabled: bool = True
+
+
+class AutomationToggle(BaseModel):
+    enabled: bool
+
+
 @app.get("/")
 async def root():
     return {
         "name": "NEXUS",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "status": "online",
     }
 
@@ -318,6 +335,7 @@ async def github_resource(resource: str, repository: Optional[str] = None):
     try:
         return {"data": handler(repo)}
     except (ValueError, httpx.HTTPError) as error:
+        log_event("integration_failure", integration="github", error=str(error))
         raise HTTPException(status_code=502, detail=str(error)) from error
 
 
@@ -347,3 +365,53 @@ async def transcribe_voice(audio: UploadFile):
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     return {"transcript": transcript}
+
+
+@app.on_event("startup")
+async def start_automation_scheduler():
+    if settings.automation_enabled:
+        await task_scheduler.start()
+
+
+@app.on_event("shutdown")
+async def stop_automation_scheduler():
+    await task_scheduler.stop()
+
+
+@app.get("/api/automations")
+async def automations():
+    return {"jobs": task_scheduler.list(), "job_types": sorted(JOB_TYPES)}
+
+
+@app.post("/api/automations", status_code=201)
+async def create_automation(request: AutomationCreate):
+    try:
+        return task_scheduler.create(**request.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.patch("/api/automations/{job_id}")
+async def toggle_automation(job_id: str, request: AutomationToggle):
+    job = task_scheduler.set_enabled(job_id, request.enabled)
+    if not job:
+        raise HTTPException(status_code=404, detail="Automation not found")
+    return job
+
+
+@app.post("/api/automations/{job_id}/run")
+async def run_automation(job_id: str):
+    result = task_scheduler.run(job_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Enabled automation not found")
+    return result
+
+
+@app.get("/api/automations/history")
+async def automation_history(job_id: Optional[str] = None, limit: int = 100):
+    return {"history": task_scheduler.history(job_id, limit)}
+
+
+@app.get("/api/notifications")
+async def notifications():
+    return {"notifications": task_scheduler.history(limit=20)}

@@ -26,6 +26,7 @@ from backend.app.integrations.infrastructure import (
     list_kubernetes_events, list_kubernetes_namespaces, list_kubernetes_pods,
     list_kubernetes_services, plan_terraform, validate_terraform,
 )
+from backend.app.automation.scheduler import automation_reminder
 
 
 tool_registry = ToolRegistry()
@@ -67,6 +68,7 @@ for function in (
     _register(function, "infrastructure")
 _register(apply_terraform, "terraform", RiskLevel.PRIVILEGED, True, True)
 _register(destroy_terraform, "terraform", RiskLevel.DESTRUCTIVE, True, True)
+_register(automation_reminder, "automation")
 
 
 approval_manager = ApprovalManager(tool_registry)
