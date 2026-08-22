@@ -46,12 +46,14 @@ from backend.app.security.runtime import (
 from backend.app.core.config import get_settings
 from backend.app.integrations.github import GitHubProvider
 from backend.app.integrations.mcp import mcp_adapter
+from backend.app.integrations.infrastructure import infrastructure_status
+from backend.app.agents.specialists import list_specialist_agents
 
 
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="0.9.0",
+    version="1.0.0",
 )
 
 
@@ -111,7 +113,7 @@ class ApprovalDecision(BaseModel):
 async def root():
     return {
         "name": "NEXUS",
-        "version": "0.9.0",
+        "version": "1.0.0",
         "status": "online",
     }
 
@@ -302,3 +304,12 @@ async def github_resource(resource: str, repository: Optional[str] = None):
         return {"data": handler(repo)}
     except (ValueError, httpx.HTTPError) as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+@app.get("/api/agents")
+async def agents():
+    return {
+        "orchestrator": "NEXUS",
+        "agents": list_specialist_agents(),
+        "infrastructure": infrastructure_status(),
+    }

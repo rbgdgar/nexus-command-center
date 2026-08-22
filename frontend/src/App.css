@@ -560,6 +560,45 @@ textarea:focus {
   color: #7f8998;
 }
 
+.agent-grid,
+.infra-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.agent-card,
+.infra-grid article {
+  background: #0f141b;
+  border: 1px solid #202733;
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.agent-card > span,
+.infra-grid span {
+  float: right;
+  color: #687386;
+  font-size: 9px;
+  text-transform: uppercase;
+}
+
+.agent-card p,
+.agent-card div,
+.infra-grid code {
+  color: #7f8998;
+  font-size: 12px;
+}
+
+.infra-grid code {
+  display: block;
+  margin-top: 12px;
+}
+
+.infra-grid .available { color: #62d394; }
+.infra-grid .unavailable { color: #d9a45d; }
+
 .project-title span {
   color: #62d394;
   text-transform: uppercase;

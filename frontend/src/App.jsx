@@ -16,6 +16,7 @@ function App() {
   const [approvals, setApprovals] = useState([]);
   const [audit, setAudit] = useState([]);
   const [integrations, setIntegrations] = useState({ mcp: [], github: {} });
+  const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
   const [memoryForm, setMemoryForm] = useState({
     category: "fact", key: "", content: "", importance: 5,
   });
@@ -98,6 +99,11 @@ function App() {
   async function loadIntegrations() {
     const res = await fetch(`${API}/api/integrations`);
     setIntegrations(await res.json());
+  }
+
+  async function loadAgents() {
+    const res = await fetch(`${API}/api/agents`);
+    setAgentStatus(await res.json());
   }
 
   async function decideApproval(id, approved) {
@@ -209,6 +215,7 @@ function App() {
     loadProjects();
     loadSafety();
     loadIntegrations();
+    loadAgents();
 
     const interval = setInterval(
       loadSystem,
@@ -280,7 +287,13 @@ function App() {
               loadProjects();
             }}
           >Projects</button>
-          <button>Agents</button>
+          <button
+            className={activePage === "agents" ? "active" : ""}
+            onClick={() => {
+              setActivePage("agents");
+              loadAgents();
+            }}
+          >Agents</button>
           <button>System</button>
           <button
             className={activePage === "memory" ? "active" : ""}
@@ -336,6 +349,8 @@ function App() {
           <ActivityPage approvals={approvals} audit={audit} onDecide={decideApproval} />
         ) : activePage === "integrations" ? (
           <IntegrationsPage integrations={integrations} />
+        ) : activePage === "agents" ? (
+          <AgentsPage status={agentStatus} />
         ) : (
           <>
         <header className="header">
@@ -597,6 +612,21 @@ function IntegrationsPage({ integrations }) {
         <article className="integration-card"><strong>GitHub</strong><span>{integrations.github?.configured ? "Configured" : "Not configured"}</span><p>{integrations.github?.repository || "Set NEXUS_GITHUB_REPOSITORY"}</p><code>{integrations.github?.authenticated ? "Authenticated read-only" : "Public read-only"}</code></article>
         {(integrations.mcp || []).map((server) => <article className="integration-card" key={server.name}><strong>{server.name}</strong><span>{server.status}</span><p>{server.transport}</p><code>{server.endpoint}</code></article>)}
         {(integrations.mcp || []).length === 0 && <article className="integration-card"><strong>MCP</strong><span>Not configured</span><p>Register servers with NEXUS_MCP_SERVERS.</p></article>}
+      </section>
+    </>
+  );
+}
+
+function AgentsPage({ status }) {
+  return (
+    <>
+      <header className="header"><div><p className="eyebrow">NEXUS ORCHESTRATION</p><h2>Specialist Agents</h2><p className="description">Bounded specialists selected by NEXUS for focused tasks.</p></div></header>
+      <section className="agent-grid">
+        {(status.agents || []).map((agent) => <article className="agent-card" key={agent.name}><strong>{agent.name}</strong><span>{agent.orchestrator} controlled</span><p>{agent.description}</p><div>{agent.capabilities.join(" · ")}</div></article>)}
+      </section>
+      <h3 className="section-title">Infrastructure adapters</h3>
+      <section className="infra-grid">
+        {Object.entries(status.infrastructure || {}).map(([name, item]) => <article key={name}><strong>{name}</strong><span className={item.available ? "available" : "unavailable"}>{item.available ? "Available" : "Not installed"}</span><code>{item.mode}</code></article>)}
       </section>
     </>
   );

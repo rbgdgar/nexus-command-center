@@ -40,6 +40,15 @@ from backend.app.knowledge import (
 )
 from backend.app.security.runtime import approval_manager, tool_registry
 from backend.app.core.config import get_settings
+from backend.app.integrations.infrastructure import (
+    apply_terraform, check_terraform_format, describe_kubernetes_resource,
+    destroy_terraform, get_aws_cloudwatch, get_aws_iam_context, get_aws_identity,
+    get_azure_account, get_kubernetes_logs, get_terraform_version, list_aws_ec2,
+    list_aws_eks, list_azure_aks, list_azure_resources, list_azure_subscriptions,
+    list_azure_vms, list_kubernetes_contexts, list_kubernetes_deployments,
+    list_kubernetes_events, list_kubernetes_namespaces, list_kubernetes_pods,
+    list_kubernetes_services, plan_terraform, validate_terraform,
+)
 
 
 SYSTEM_PROMPT = """
@@ -73,6 +82,7 @@ Rules:
 11. Never store credentials, tokens, passwords, or other secrets.
 12. Never delete a memory unless the user explicitly asks you to.
 13. Search project knowledge for repository or code questions.
+14. Delegate conceptually to specialist capabilities without autonomous loops.
 """
 
 
@@ -116,6 +126,16 @@ class NexusAgent:
             index_project,
             search_project_knowledge,
             get_index_status,
+            get_aws_identity, list_aws_ec2, list_aws_eks, get_aws_cloudwatch,
+            get_aws_iam_context, get_azure_account, list_azure_subscriptions,
+            list_azure_vms, list_azure_aks, list_azure_resources,
+            list_kubernetes_contexts, list_kubernetes_namespaces,
+            list_kubernetes_pods, list_kubernetes_deployments,
+            list_kubernetes_services, list_kubernetes_events,
+            get_kubernetes_logs, describe_kubernetes_resource,
+            get_terraform_version, validate_terraform,
+            check_terraform_format, plan_terraform, apply_terraform,
+            destroy_terraform,
         ]
 
         self.available_functions = {
@@ -150,6 +170,7 @@ class NexusAgent:
             "search_project_knowledge": search_project_knowledge,
             "get_index_status": get_index_status,
         }
+        self.available_functions.update({tool.__name__: tool for tool in self.tools})
 
     async def run(
         self,
