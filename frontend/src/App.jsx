@@ -9,6 +9,11 @@ function App() {
   const [messages, setMessages] = useState([]);
   const [conversations, setConversations] = useState([]);
   const [conversationId, setConversationId] = useState(null);
+  const [activePage, setActivePage] = useState("command");
+  const [memories, setMemories] = useState([]);
+  const [memoryForm, setMemoryForm] = useState({
+    category: "fact", key: "", content: "", importance: 5,
+  });
 
   const [loading, setLoading] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
@@ -49,6 +54,30 @@ function App() {
     } catch (error) {
       console.error("Unable to load conversation:", error);
     }
+  }
+
+  async function loadMemories() {
+    const res = await fetch(`${API}/api/memories`);
+    const data = await res.json();
+    setMemories(data.memories || []);
+  }
+
+  async function saveMemory(event) {
+    event.preventDefault();
+    const res = await fetch(`${API}/api/memories`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(memoryForm),
+    });
+    if (!res.ok) return;
+    setMemoryForm({ category: "fact", key: "", content: "", importance: 5 });
+    await loadMemories();
+  }
+
+  async function deleteMemory(memory) {
+    if (!window.confirm(`Forget memory "${memory.key}"? This cannot be undone.`)) return;
+    const res = await fetch(`${API}/api/memories/${memory.id}`, { method: "DELETE" });
+    if (res.ok) await loadMemories();
   }
 
   function newConversation() {
@@ -129,6 +158,7 @@ function App() {
   useEffect(() => {
     loadSystem();
     loadConversations();
+    loadMemories();
 
     const interval = setInterval(
       loadSystem,
@@ -186,14 +216,23 @@ function App() {
         </div>
 
         <nav>
-          <button className="active">
+          <button
+            className={activePage === "command" ? "active" : ""}
+            onClick={() => setActivePage("command")}
+          >
             Command Center
           </button>
 
           <button>Projects</button>
           <button>Agents</button>
           <button>System</button>
-          <button>Memory</button>
+          <button
+            className={activePage === "memory" ? "active" : ""}
+            onClick={() => {
+              setActivePage("memory");
+              loadMemories();
+            }}
+          >Memory</button>
           <button>Settings</button>
         </nav>
 
@@ -213,6 +252,16 @@ function App() {
       </aside>
 
       <main className="main">
+        {activePage === "memory" ? (
+          <MemoryPage
+            memories={memories}
+            form={memoryForm}
+            setForm={setMemoryForm}
+            onSave={saveMemory}
+            onDelete={deleteMemory}
+          />
+        ) : (
+          <>
         <header className="header">
           <div>
             <p className="eyebrow">
@@ -344,6 +393,8 @@ function App() {
             Enter to send • Shift + Enter for new line
           </p>
         </section>
+          </>
+        )}
       </main>
     </div>
   );
@@ -377,6 +428,39 @@ function ChatMessage({ role, content }) {
         {content}
       </div>
     </div>
+  );
+}
+
+function MemoryPage({ memories, form, setForm, onSave, onDelete }) {
+  return (
+    <>
+      <header className="header">
+        <div>
+          <p className="eyebrow">LONG-TERM CONTEXT</p>
+          <h2>Memory</h2>
+          <p className="description">Inspect and manage durable NEXUS knowledge.</p>
+        </div>
+      </header>
+      <form className="memory-form" onSubmit={onSave}>
+        <select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>
+          {['fact', 'preference', 'project', 'environment', 'architecture', 'note'].map((item) => <option key={item}>{item}</option>)}
+        </select>
+        <input required placeholder="Key" value={form.key} onChange={(event) => setForm({ ...form, key: event.target.value })} />
+        <input required placeholder="Memory content" value={form.content} onChange={(event) => setForm({ ...form, content: event.target.value })} />
+        <input type="number" min="1" max="10" value={form.importance} onChange={(event) => setForm({ ...form, importance: Number(event.target.value) })} />
+        <button type="submit">Remember</button>
+      </form>
+      <section className="memory-grid">
+        {memories.map((memory) => (
+          <article className="memory-card" key={memory.id}>
+            <div><span>{memory.category}</span><strong>{memory.key}</strong></div>
+            <p>{memory.content}</p>
+            <footer>Importance {memory.importance} · {memory.source}<button onClick={() => onDelete(memory)}>Forget</button></footer>
+          </article>
+        ))}
+        {memories.length === 0 && <p className="description">No long-term memories stored.</p>}
+      </section>
+    </>
   );
 }
 

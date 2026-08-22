@@ -26,6 +26,13 @@ from backend.app.tools.docker_tools import (
     list_docker_containers,
     list_docker_images,
 )
+from backend.app.memory.long_term import (
+    forget_memory,
+    list_memories,
+    remember_fact,
+    search_memory,
+    update_memory,
+)
 
 
 SYSTEM_PROMPT = """
@@ -55,6 +62,9 @@ Rules:
 7. Do not perform Git writes.
 8. Do not start, stop, delete, or modify Docker resources.
 9. Explain findings clearly and practically.
+10. Use long-term memory tools only for durable, useful information.
+11. Never store credentials, tokens, passwords, or other secrets.
+12. Never delete a memory unless the user explicitly asks you to.
 """
 
 
@@ -89,6 +99,11 @@ class NexusAgent:
             get_docker_version,
             list_docker_containers,
             list_docker_images,
+            remember_fact,
+            search_memory,
+            list_memories,
+            update_memory,
+            forget_memory,
         ]
 
         self.available_functions = {
@@ -114,12 +129,18 @@ class NexusAgent:
             "get_docker_version": get_docker_version,
             "list_docker_containers": list_docker_containers,
             "list_docker_images": list_docker_images,
+            "remember_fact": remember_fact,
+            "search_memory": search_memory,
+            "list_memories": list_memories,
+            "update_memory": update_memory,
+            "forget_memory": forget_memory,
         }
 
     async def run(
         self,
         message: str,
         history: list[dict] | None = None,
+        relevant_memories: list[dict] | None = None,
     ) -> str:
         messages = [
             {
@@ -127,6 +148,21 @@ class NexusAgent:
                 "content": SYSTEM_PROMPT,
             }
         ]
+
+        if relevant_memories:
+            memory_context = "\n".join(
+                f"- [{item['category']}] {item['key']}: {item['content']}"
+                for item in relevant_memories
+            )
+            messages.append(
+                {
+                    "role": "system",
+                    "content": (
+                        "Relevant long-term memories for this request only:\n"
+                        f"{memory_context}"
+                    ),
+                }
+            )
 
         # Load previous conversation context.
         if history:
