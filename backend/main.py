@@ -1,6 +1,7 @@
 import sqlite3
 from typing import Optional
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -42,12 +43,15 @@ from backend.app.security.runtime import (
     initialize_safety,
     tool_registry,
 )
+from backend.app.core.config import get_settings
+from backend.app.integrations.github import GitHubProvider
+from backend.app.integrations.mcp import mcp_adapter
 
 
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="0.8.0",
+    version="0.9.0",
 )
 
 
@@ -67,6 +71,13 @@ initialize_database()
 initialize_memory()
 initialize_project_knowledge()
 initialize_safety()
+
+settings = get_settings()
+try:
+    mcp_adapter.load_json(settings.mcp_servers)
+except (ValueError, TypeError):
+    pass
+github_provider = GitHubProvider(settings.github_token)
 
 nexus = NexusAgent()
 
@@ -100,7 +111,7 @@ class ApprovalDecision(BaseModel):
 async def root():
     return {
         "name": "NEXUS",
-        "version": "0.8.0",
+        "version": "0.9.0",
         "status": "online",
     }
 
@@ -261,3 +272,33 @@ async def decide_approval(approval_id: str, request: ApprovalDecision):
 @app.get("/api/audit")
 async def audit(limit: int = 100):
     return {"records": approval_manager.list_audit(limit)}
+
+
+@app.get("/api/integrations")
+async def integrations():
+    return {
+        "mcp": mcp_adapter.status(),
+        "github": github_provider.status(settings.github_repository),
+    }
+
+
+@app.get("/api/integrations/github/{resource}")
+async def github_resource(resource: str, repository: Optional[str] = None):
+    repo = repository or settings.github_repository
+    if not repo:
+        raise HTTPException(status_code=400, detail="GitHub repository is not configured")
+    handlers = {
+        "repository": github_provider.repository,
+        "branches": github_provider.branches,
+        "commits": github_provider.commits,
+        "issues": github_provider.issues,
+        "pull-requests": github_provider.pull_requests,
+        "workflows": github_provider.workflow_runs,
+    }
+    handler = handlers.get(resource)
+    if not handler:
+        raise HTTPException(status_code=404, detail="Unsupported GitHub resource")
+    try:
+        return {"data": handler(repo)}
+    except (ValueError, httpx.HTTPError) as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error

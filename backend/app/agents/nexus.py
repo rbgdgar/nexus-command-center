@@ -39,6 +39,7 @@ from backend.app.knowledge import (
     search_project_knowledge,
 )
 from backend.app.security.runtime import approval_manager, tool_registry
+from backend.app.core.config import get_settings
 
 
 SYSTEM_PROMPT = """
@@ -77,10 +78,11 @@ Rules:
 
 class NexusAgent:
     def __init__(self):
-        self.model = "qwen3:4b"
+        settings = get_settings()
+        self.model = settings.model_name
 
         self.client = AsyncClient(
-            host="http://localhost:11434"
+            host=settings.ollama_url
         )
 
         self.tools = [
