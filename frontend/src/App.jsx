@@ -13,6 +13,8 @@ function App() {
   const [memories, setMemories] = useState([]);
   const [projects, setProjects] = useState([]);
   const [indexing, setIndexing] = useState(false);
+  const [approvals, setApprovals] = useState([]);
+  const [audit, setAudit] = useState([]);
   const [memoryForm, setMemoryForm] = useState({
     category: "fact", key: "", content: "", importance: 5,
   });
@@ -74,10 +76,31 @@ function App() {
     setIndexing(true);
     try {
       await fetch(`${API}/api/projects/index`, { method: "POST" });
+      await loadSafety();
       await loadProjects();
     } finally {
       setIndexing(false);
     }
+  }
+
+  async function loadSafety() {
+    const [approvalRes, auditRes] = await Promise.all([
+      fetch(`${API}/api/approvals?state=pending`),
+      fetch(`${API}/api/audit`),
+    ]);
+    const approvalData = await approvalRes.json();
+    const auditData = await auditRes.json();
+    setApprovals(approvalData.approvals || []);
+    setAudit(auditData.records || []);
+  }
+
+  async function decideApproval(id, approved) {
+    await fetch(`${API}/api/approvals/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approved }),
+    });
+    await Promise.all([loadSafety(), loadProjects()]);
   }
 
   async function saveMemory(event) {
@@ -178,6 +201,7 @@ function App() {
     loadConversations();
     loadMemories();
     loadProjects();
+    loadSafety();
 
     const interval = setInterval(
       loadSystem,
@@ -258,6 +282,13 @@ function App() {
               loadMemories();
             }}
           >Memory</button>
+          <button
+            className={activePage === "activity" ? "active" : ""}
+            onClick={() => {
+              setActivePage("activity");
+              loadSafety();
+            }}
+          >Activity / Audit</button>
           <button>Settings</button>
         </nav>
 
@@ -287,6 +318,8 @@ function App() {
           />
         ) : activePage === "projects" ? (
           <ProjectsPage projects={projects} indexing={indexing} onIndex={indexProject} />
+        ) : activePage === "activity" ? (
+          <ActivityPage approvals={approvals} audit={audit} onDecide={decideApproval} />
         ) : (
           <>
         <header className="header">
@@ -512,6 +545,29 @@ function ProjectsPage({ projects, indexing, onIndex }) {
             <div className="project-stats"><span>{project.indexed_file_count} indexed files</span><span>{project.last_indexed_at || "Never indexed"}</span></div>
           </article>
         ))}
+      </section>
+    </>
+  );
+}
+
+function ActivityPage({ approvals, audit, onDecide }) {
+  return (
+    <>
+      <header className="header"><div><p className="eyebrow">SAFETY CONTROL</p><h2>Activity & Audit</h2><p className="description">Review paused actions and tool execution history.</p></div></header>
+      <h3 className="section-title">Pending approvals</h3>
+      <section className="approval-grid">
+        {approvals.map((item) => (
+          <article className="approval-card" key={item.id}>
+            <div><span>{item.risk_level}</span><strong>{item.proposed_action}</strong></div>
+            <code>{item.tool} {JSON.stringify(item.arguments)}</code>
+            <div className="approval-actions"><button onClick={() => onDecide(item.id, false)}>Deny</button><button className="approve" onClick={() => onDecide(item.id, true)}>Approve</button></div>
+          </article>
+        ))}
+        {approvals.length === 0 && <p className="description">No actions are waiting for approval.</p>}
+      </section>
+      <h3 className="section-title">Audit log</h3>
+      <section className="audit-list">
+        {audit.map((item) => <div key={item.id}><span>{item.timestamp}</span><strong>{item.tool}</strong><code>{item.approval_state}</code></div>)}
       </section>
     </>
   );

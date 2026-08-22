@@ -37,12 +37,17 @@ from backend.app.knowledge import (
     initialize_project_knowledge,
     search_project_knowledge,
 )
+from backend.app.security.runtime import (
+    approval_manager,
+    initialize_safety,
+    tool_registry,
+)
 
 
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="0.7.0",
+    version="0.8.0",
 )
 
 
@@ -61,6 +66,7 @@ app.add_middleware(
 initialize_database()
 initialize_memory()
 initialize_project_knowledge()
+initialize_safety()
 
 nexus = NexusAgent()
 
@@ -86,11 +92,15 @@ class MemoryUpdate(BaseModel):
     importance: Optional[int] = None
 
 
+class ApprovalDecision(BaseModel):
+    approved: bool
+
+
 @app.get("/")
 async def root():
     return {
         "name": "NEXUS",
-        "version": "0.7.0",
+        "version": "0.8.0",
         "status": "online",
     }
 
@@ -222,9 +232,32 @@ async def projects():
 
 @app.post("/api/projects/index")
 async def refresh_project_index():
-    return index_project()
+    return approval_manager.execute_or_request("index_project", {})
 
 
 @app.get("/api/projects/search")
 async def search_project(query: str = Query(min_length=2), limit: int = 5):
     return {"results": search_project_knowledge(query, limit)}
+
+
+@app.get("/api/tools")
+async def tools():
+    return {"tools": tool_registry.list()}
+
+
+@app.get("/api/approvals")
+async def approvals(state: Optional[str] = None):
+    return {"approvals": approval_manager.list_approvals(state)}
+
+
+@app.post("/api/approvals/{approval_id}")
+async def decide_approval(approval_id: str, request: ApprovalDecision):
+    result = approval_manager.resolve(approval_id, request.approved)
+    if not result:
+        raise HTTPException(status_code=404, detail="Pending approval not found")
+    return result
+
+
+@app.get("/api/audit")
+async def audit(limit: int = 100):
+    return {"records": approval_manager.list_audit(limit)}

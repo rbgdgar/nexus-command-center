@@ -38,6 +38,7 @@ from backend.app.knowledge import (
     index_project,
     search_project_knowledge,
 )
+from backend.app.security.runtime import approval_manager, tool_registry
 
 
 SYSTEM_PROMPT = """
@@ -214,9 +215,7 @@ class NexusAgent:
             for tool_call in response.message.tool_calls:
                 function_name = tool_call.function.name
 
-                function_to_call = self.available_functions.get(
-                    function_name
-                )
+                function_to_call = self.available_functions.get(function_name)
 
                 if not function_to_call:
                     messages.append(
@@ -234,7 +233,13 @@ class NexusAgent:
                 arguments = tool_call.function.arguments or {}
 
                 try:
-                    result = function_to_call(**arguments)
+                    definition = tool_registry.get(function_name)
+                    if not definition:
+                        result = {"error": "Tool has no safety metadata"}
+                    else:
+                        result = approval_manager.execute_or_request(
+                            function_name, arguments
+                        )
 
                 except Exception as error:
                     result = {

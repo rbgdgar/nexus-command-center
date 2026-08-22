@@ -473,6 +473,67 @@ textarea:focus {
   gap: 20px;
 }
 
+.section-title {
+  margin-top: 32px;
+}
+
+.approval-grid,
+.audit-list {
+  display: grid;
+  gap: 10px;
+}
+
+.approval-card,
+.audit-list > div {
+  background: #0f141b;
+  border: 1px solid #202733;
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.approval-card span {
+  display: block;
+  color: #d9a45d;
+  font-size: 9px;
+  margin-bottom: 6px;
+}
+
+.approval-card code {
+  display: block;
+  color: #8995a7;
+  margin: 12px 0;
+}
+
+.approval-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.approval-actions button {
+  border: 1px solid #56383d;
+  background: transparent;
+  color: #e06767;
+  border-radius: 7px;
+  padding: 7px 12px;
+}
+
+.approval-actions .approve {
+  color: #62d394;
+  border-color: #345844;
+}
+
+.audit-list > div {
+  display: grid;
+  grid-template-columns: 220px 1fr 150px;
+  color: #687386;
+  font-size: 11px;
+}
+
+.audit-list strong {
+  color: #cdd4de;
+}
+
 .project-title span {
   color: #62d394;
   text-transform: uppercase;
