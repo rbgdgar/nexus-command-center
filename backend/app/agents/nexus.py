@@ -1,0 +1,192 @@
+from ollama import AsyncClient
+
+from backend.app.tools.system_tools import (
+    get_system_info,
+    get_cpu_usage,
+    get_memory_usage,
+    get_disk_usage,
+    get_running_processes,
+)
+
+from backend.app.tools.file_tools import (
+    list_files,
+    read_text_file,
+    find_files,
+)
+
+from backend.app.tools.git_tools import (
+    get_git_status,
+    get_git_branch,
+    get_recent_commits,
+    get_git_diff,
+)
+
+from backend.app.tools.docker_tools import (
+    get_docker_version,
+    list_docker_containers,
+    list_docker_images,
+)
+
+
+SYSTEM_PROMPT = """
+You are NEXUS, a local-first personal AI operating assistant.
+
+You help the user inspect and understand their computer,
+development environment, repositories, containers,
+cloud systems, and engineering workflows.
+
+You have safe read-only tools for:
+
+- system information
+- CPU, RAM and disk usage
+- running processes
+- project files
+- Git repository information
+- Docker information
+
+Rules:
+
+1. Use tools whenever real machine or project information is required.
+2. Never invent system, repository, Docker, or file information.
+3. Never claim to inspect something unless you actually used a tool.
+4. Prefer read-only inspection.
+5. Do not modify files.
+6. Do not run arbitrary shell commands.
+7. Do not perform Git writes.
+8. Do not start, stop, delete, or modify Docker resources.
+9. Explain findings clearly and practically.
+"""
+
+
+class NexusAgent:
+
+    def __init__(self):
+        self.model = "qwen3:4b"
+
+        self.client = AsyncClient(
+            host="http://localhost:11434"
+        )
+
+        self.tools = [
+            # System tools
+            get_system_info,
+            get_cpu_usage,
+            get_memory_usage,
+            get_disk_usage,
+            get_running_processes,
+
+            # File tools
+            list_files,
+            read_text_file,
+            find_files,
+
+            # Git tools
+            get_git_status,
+            get_git_branch,
+            get_recent_commits,
+            get_git_diff,
+
+            # Docker tools
+            get_docker_version,
+            list_docker_containers,
+            list_docker_images,
+        ]
+
+        self.available_functions = {
+            # System tools
+            "get_system_info": get_system_info,
+            "get_cpu_usage": get_cpu_usage,
+            "get_memory_usage": get_memory_usage,
+            "get_disk_usage": get_disk_usage,
+            "get_running_processes": get_running_processes,
+
+            # File tools
+            "list_files": list_files,
+            "read_text_file": read_text_file,
+            "find_files": find_files,
+
+            # Git tools
+            "get_git_status": get_git_status,
+            "get_git_branch": get_git_branch,
+            "get_recent_commits": get_recent_commits,
+            "get_git_diff": get_git_diff,
+
+            # Docker tools
+            "get_docker_version": get_docker_version,
+            "list_docker_containers": list_docker_containers,
+            "list_docker_images": list_docker_images,
+        }
+
+    async def run(self, message: str) -> str:
+
+        messages = [
+            {
+                "role": "system",
+                "content": SYSTEM_PROMPT,
+            },
+            {
+                "role": "user",
+                "content": message,
+            },
+        ]
+
+        max_iterations = 8
+
+        for iteration in range(max_iterations):
+
+            response = await self.client.chat(
+                model=self.model,
+                messages=messages,
+                tools=self.tools,
+            )
+
+            messages.append(response.message)
+
+            # No tool requested means NEXUS has finished.
+            if not response.message.tool_calls:
+                return response.message.content
+
+            # Execute every requested tool.
+            for tool_call in response.message.tool_calls:
+
+                function_name = tool_call.function.name
+
+                function_to_call = self.available_functions.get(
+                    function_name
+                )
+
+                if not function_to_call:
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_name": function_name,
+                            "content": (
+                                f"Tool '{function_name}' is not available."
+                            ),
+                        }
+                    )
+                    continue
+
+                arguments = tool_call.function.arguments or {}
+
+                try:
+                    result = function_to_call(**arguments)
+
+                except Exception as error:
+                    result = {
+                        "error": str(error),
+                        "tool": function_name,
+                    }
+
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_name": function_name,
+                        "content": str(result),
+                    }
+                )
+
+        return (
+            "I reached the maximum number of tool iterations "
+            "before completing the request."
+        )
