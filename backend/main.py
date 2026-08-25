@@ -62,7 +62,7 @@ from backend.app.core.logging import log_event
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="1.3.0",
+    version="1.4.0",
 )
 
 
@@ -145,7 +145,7 @@ class AutomationToggle(BaseModel):
 async def root():
     return {
         "name": "NEXUS",
-        "version": "1.3.0",
+        "version": "1.4.0",
         "status": "online",
     }
 

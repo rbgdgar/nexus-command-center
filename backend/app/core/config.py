@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     model_provider: str = "ollama"
     model_name: str = "qwen3:4b"
     ollama_url: str = "http://localhost:11434"
+    gemini_api_key: str | None = None
+    gemini_model_name: str = "gemini-3.1-flash-lite"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     database_path: Path = Path("data/nexus.db")
     project_root: Path = Path(".")
     mcp_servers: str = "[]"

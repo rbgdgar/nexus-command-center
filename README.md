@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite, and Ollama. Version 1.3 includes persistent conversations and memory,
+SQLite, Ollama, and Gemini. Version 1.4 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -47,6 +47,19 @@ git status --short
 Runtime data is stored under `data/` and is intentionally ignored. Never commit
 `.env`, databases, virtual environments, dependency folders, logs, caches, or
 frontend build output.
+
+## Model providers
+
+Ollama remains the default for fully local use. To use Gemini online, create a
+free-tier API key in Google AI Studio and set these values outside Git:
+
+```powershell
+$env:NEXUS_MODEL_PROVIDER = "gemini"
+$env:NEXUS_GEMINI_API_KEY = "your-key"
+$env:NEXUS_GEMINI_MODEL_NAME = "gemini-3.1-flash-lite"
+```
+
+Never commit the API key. Cloud deployments must load it from a managed secret.
 
 ## Safety model
 

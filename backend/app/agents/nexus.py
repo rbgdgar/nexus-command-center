@@ -1,5 +1,3 @@
-from ollama import AsyncClient
-
 from backend.app.tools.system_tools import (
     get_system_info,
     get_cpu_usage,
@@ -50,6 +48,8 @@ from backend.app.integrations.infrastructure import (
     list_kubernetes_services, plan_terraform, validate_terraform,
 )
 from backend.app.core.logging import log_event
+from backend.app.models.gemini import GeminiModel
+from backend.app.models.ollama import OllamaModel
 
 
 SYSTEM_PROMPT = """
@@ -88,13 +88,25 @@ Rules:
 
 
 class NexusAgent:
-    def __init__(self):
+    def __init__(self, model_client=None):
         settings = get_settings()
-        self.model = settings.model_name
-
-        self.client = AsyncClient(
-            host=settings.ollama_url
-        )
+        if model_client is not None:
+            self.client = model_client
+        elif settings.model_provider == "gemini":
+            self.client = GeminiModel(
+                api_key=settings.gemini_api_key or "",
+                model=settings.gemini_model_name,
+                base_url=settings.gemini_base_url,
+            )
+        elif settings.model_provider == "ollama":
+            self.client = OllamaModel(
+                model=settings.model_name,
+                base_url=settings.ollama_url,
+            )
+        else:
+            raise ValueError(f"Unsupported model provider: {settings.model_provider}")
+        self.model = self.client.model
+        self.provider_name = self.client.provider_name
 
         self.tools = [
             # System
@@ -225,24 +237,27 @@ class NexusAgent:
 
         for _ in range(max_iterations):
             try:
-                response = await self.client.chat(
-                    model=self.model,
-                    messages=messages,
-                    tools=self.tools,
-                )
+                response = await self.client.chat(messages, self.tools)
             except Exception as error:
-                log_event("model_failure", provider="ollama", model=self.model, error=str(error))
+                log_event("model_failure", provider=self.provider_name, model=self.model, error=str(error))
                 raise
 
-            messages.append(response.message)
+            messages.append({
+                "role": "assistant",
+                "content": response.content,
+                "tool_calls": [
+                    {"name": call.name, "arguments": call.arguments}
+                    for call in response.tool_calls
+                ],
+            })
 
             # No tool request means NEXUS has completed its response.
-            if not response.message.tool_calls:
-                return response.message.content or ""
+            if not response.tool_calls:
+                return response.content
 
             # Execute all requested tools.
-            for tool_call in response.message.tool_calls:
-                function_name = tool_call.function.name
+            for tool_call in response.tool_calls:
+                function_name = tool_call.name
                 log_event("tool_request", tool=function_name)
 
                 function_to_call = self.available_functions.get(function_name)
@@ -260,7 +275,7 @@ class NexusAgent:
                     )
                     continue
 
-                arguments = tool_call.function.arguments or {}
+                arguments = tool_call.arguments
 
                 try:
                     definition = tool_registry.get(function_name)
