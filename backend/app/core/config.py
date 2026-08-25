@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     voice_tts_provider: str = "browser"
     voice_model: str = "base"
     automation_enabled: bool = True
+    access_token: str | None = None
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    serve_frontend: bool = False
+    frontend_dist_path: Path = Path("frontend/dist")
 
 
 @lru_cache

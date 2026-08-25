@@ -2,7 +2,7 @@ import unittest
 
 import httpx
 
-from backend.main import app
+from backend.main import app, settings
 
 
 class ApiContractTests(unittest.IsolatedAsyncioTestCase):
@@ -21,10 +21,32 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "1.4.0", "status": "online"
+            "name": "NEXUS", "version": "1.5.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
+
+    async def test_api_access_token_protects_private_routes(self):
+        original = settings.access_token
+        settings.access_token = "test-access-token"
+        try:
+            config = await self.client.get("/api/config")
+            missing = await self.client.get("/api/system")
+            wrong = await self.client.get(
+                "/api/system", headers={"Authorization": "Bearer wrong"}
+            )
+            allowed = await self.client.get(
+                "/api/system",
+                headers={"Authorization": "Bearer test-access-token"},
+            )
+        finally:
+            settings.access_token = original
+
+        self.assertEqual(config.status_code, 200)
+        self.assertTrue(config.json()["authentication_required"])
+        self.assertEqual(missing.status_code, 401)
+        self.assertEqual(wrong.status_code, 401)
+        self.assertEqual(allowed.status_code, 200)
 
     async def test_read_only_collection_contracts(self):
         contracts = {

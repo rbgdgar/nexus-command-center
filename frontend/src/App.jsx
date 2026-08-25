@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
 
-const API = "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL
+  ?? (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
 
 async function requestJson(path, options) {
-  const response = await fetch(`${API}${path}`, options);
+  const headers = new Headers(options?.headers);
+  const accessToken = window.sessionStorage.getItem("nexus_access_token");
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  const response = await fetch(`${API}${path}`, { ...options, headers });
   const text = await response.text();
   let data = null;
 
@@ -53,6 +57,11 @@ function App() {
   const [initialLoading, setInitialLoading] = useState(true);
   const [pageLoading, setPageLoading] = useState("");
   const [appError, setAppError] = useState("");
+  const [authRequired, setAuthRequired] = useState(null);
+  const [accessToken, setAccessToken] = useState(
+    () => window.sessionStorage.getItem("nexus_access_token") || ""
+  );
+  const [authError, setAuthError] = useState("");
 
   function showError(context, error) {
     const detail = error instanceof Error ? error.message : String(error);
@@ -163,6 +172,46 @@ function App() {
       showError(`Unable to load ${failures.length} NEXUS data source${failures.length === 1 ? "" : "s"}`, firstError);
     }
     setInitialLoading(false);
+  }
+
+  async function bootstrap() {
+    try {
+      const config = await requestJson("/api/config");
+      setAuthRequired(config.authentication_required);
+      if (config.authentication_required && !window.sessionStorage.getItem("nexus_access_token")) {
+        setInitialLoading(false);
+        return;
+      }
+      await refreshAll();
+    } catch (error) {
+      showError("Unable to load NEXUS configuration", error);
+      setInitialLoading(false);
+    }
+  }
+
+  async function signIn(event) {
+    event.preventDefault();
+    const token = new FormData(event.currentTarget).get("access_token")?.toString().trim();
+    if (!token) return;
+    window.sessionStorage.setItem("nexus_access_token", token);
+    setAuthError("");
+    try {
+      const data = await requestJson("/api/system");
+      setSystem(data);
+      setBackendOnline(true);
+      setAccessToken(token);
+      await refreshAll();
+    } catch (error) {
+      window.sessionStorage.removeItem("nexus_access_token");
+      setAuthError(error.message);
+    }
+  }
+
+  function signOut() {
+    window.sessionStorage.removeItem("nexus_access_token");
+    setAccessToken("");
+    setBackendOnline(false);
+    setMessages([]);
   }
 
   async function createAutomation(event) {
@@ -343,7 +392,7 @@ function App() {
   }
 
   useEffect(() => {
-    const initialRefresh = window.setTimeout(() => void refreshAll(), 0);
+    const initialRefresh = window.setTimeout(() => void bootstrap(), 0);
 
     const interval = setInterval(
       () => void loadSystem().catch(() => {}),
@@ -355,6 +404,10 @@ function App() {
       clearInterval(interval);
     };
   }, []);
+
+  if (authRequired && !accessToken) {
+    return <AccessGate onSubmit={signIn} error={authError} />;
+  }
 
   return (
     <div className="app">
@@ -455,6 +508,7 @@ function App() {
             ? "NEXUS ONLINE"
             : "NEXUS OFFLINE"}
         </div>
+        {authRequired && <button className="sign-out" onClick={signOut}>Sign out</button>}
       </aside>
 
       <main className="main">
@@ -630,6 +684,24 @@ function App() {
         )}
       </main>
     </div>
+  );
+}
+
+function AccessGate({ onSubmit, error }) {
+  return (
+    <main className="access-gate">
+      <section>
+        <div className="logo">N</div>
+        <p className="eyebrow">PRIVATE COMMAND CENTER</p>
+        <h1>Access NEXUS</h1>
+        <p className="description">Enter the personal access token stored in your cloud secret.</p>
+        <form onSubmit={onSubmit}>
+          <input name="access_token" type="password" autoComplete="current-password" required autoFocus placeholder="Access token" />
+          <button type="submit">Unlock</button>
+        </form>
+        {error && <p className="access-error" role="alert">{error}</p>}
+      </section>
+    </main>
   );
 }
 

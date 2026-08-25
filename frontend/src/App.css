@@ -105,6 +105,66 @@ nav button.active {
   gap: 8px;
 }
 
+.sign-out {
+  border: 0;
+  background: transparent;
+  color: #687386;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.access-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.access-gate section {
+  width: min(440px, 100%);
+  background: #0f141b;
+  border: 1px solid #202733;
+  border-radius: 16px;
+  padding: 34px;
+}
+
+.access-gate .logo {
+  margin-bottom: 28px;
+}
+
+.access-gate h1 {
+  margin: 0;
+}
+
+.access-gate form {
+  display: flex;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.access-gate input {
+  min-width: 0;
+  flex: 1;
+  background: #090d12;
+  color: #e8edf4;
+  border: 1px solid #272f3c;
+  border-radius: 9px;
+  padding: 12px;
+}
+
+.access-gate button {
+  border: 1px solid #394455;
+  background: #e7ebf0;
+  color: #0c1117;
+  border-radius: 9px;
+  padding: 0 18px;
+}
+
+.access-error {
+  color: #f0b4bc;
+  margin-bottom: 0;
+}
+
 .status-dot {
   display: inline-block;
   width: 8px;

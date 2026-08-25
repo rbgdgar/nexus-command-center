@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite, Ollama, and Gemini. Version 1.4 includes persistent conversations and memory,
+SQLite, Ollama, and Gemini. Version 1.5 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -60,6 +60,10 @@ $env:NEXUS_GEMINI_MODEL_NAME = "gemini-3.1-flash-lite"
 ```
 
 Never commit the API key. Cloud deployments must load it from a managed secret.
+
+For an internet deployment, also set a high-entropy `NEXUS_ACCESS_TOKEN`. The
+browser keeps this token in session storage and sends it only as an HTTPS bearer
+token. Local development remains open when this setting is empty.
 
 ## Safety model
 

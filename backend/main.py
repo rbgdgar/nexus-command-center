@@ -1,9 +1,13 @@
+import secrets
 import sqlite3
+from pathlib import Path
 from typing import Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, Response, UploadFile
+from fastapi import FastAPI, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.app.agents.nexus import NexusAgent
@@ -59,19 +63,18 @@ from backend.app.automation.scheduler import JOB_TYPES, TaskScheduler
 from backend.app.core.logging import log_event
 
 
+settings = get_settings()
+
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="1.4.0",
+    version="1.5.0",
 )
 
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -83,7 +86,6 @@ initialize_memory()
 initialize_project_knowledge()
 initialize_safety()
 
-settings = get_settings()
 try:
     mcp_adapter.load_json(settings.mcp_servers)
 except (ValueError, TypeError):
@@ -94,6 +96,26 @@ stt_provider = (
     if settings.voice_stt_provider == "faster-whisper"
     else DisabledSpeechToText()
 )
+
+
+@app.middleware("http")
+async def require_api_access(request: Request, call_next):
+    protected = request.url.path.startswith("/api/") and request.url.path != "/api/config"
+    if protected and settings.access_token:
+        authorization = request.headers.get("authorization", "")
+        scheme, _, supplied_token = authorization.partition(" ")
+        valid = (
+            scheme.lower() == "bearer"
+            and bool(supplied_token)
+            and secrets.compare_digest(supplied_token, settings.access_token)
+        )
+        if not valid:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Valid NEXUS access token required"},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    return await call_next(request)
 voice_service = VoiceService(
     stt_provider, DisabledTextToSpeech(), DisabledWakeWord()
 )
@@ -143,10 +165,22 @@ class AutomationToggle(BaseModel):
 
 @app.get("/")
 async def root():
+    index_path = settings.frontend_dist_path / "index.html"
+    if settings.serve_frontend and index_path.is_file():
+        return FileResponse(index_path)
     return {
         "name": "NEXUS",
-        "version": "1.4.0",
+        "version": "1.5.0",
         "status": "online",
+    }
+
+
+@app.get("/api/config")
+async def public_config():
+    return {
+        "authentication_required": bool(settings.access_token),
+        "model_provider": settings.model_provider,
+        "version": app.version,
     }
 
 
@@ -415,3 +449,8 @@ async def automation_history(job_id: Optional[str] = None, limit: int = 100):
 @app.get("/api/notifications")
 async def notifications():
     return {"notifications": task_scheduler.history(limit=20)}
+
+
+assets_path = Path(settings.frontend_dist_path) / "assets"
+if settings.serve_frontend and assets_path.is_dir():
+    app.mount("/assets", StaticFiles(directory=assets_path), name="frontend-assets")
