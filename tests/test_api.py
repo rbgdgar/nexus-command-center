@@ -1,0 +1,78 @@
+import unittest
+
+import httpx
+
+from backend.main import app
+
+
+class ApiContractTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+        )
+
+    async def asyncTearDown(self):
+        await self.client.aclose()
+
+    async def test_root_and_health_contracts(self):
+        root = await self.client.get("/")
+        health = await self.client.get("/health")
+
+        self.assertEqual(root.status_code, 200)
+        self.assertEqual(root.json(), {
+            "name": "NEXUS", "version": "1.3.0", "status": "online"
+        })
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json()["status"], "healthy")
+
+    async def test_read_only_collection_contracts(self):
+        contracts = {
+            "/api/conversations": "conversations",
+            "/api/memories": "memories",
+            "/api/projects": "projects",
+            "/api/tools": "tools",
+            "/api/approvals?state=pending": "approvals",
+            "/api/audit": "records",
+            "/api/automations": "jobs",
+            "/api/automations/history": "history",
+            "/api/notifications": "notifications",
+        }
+
+        for path, key in contracts.items():
+            with self.subTest(path=path):
+                response = await self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertIsInstance(response.json()[key], list)
+
+    async def test_validation_errors_are_http_contracts(self):
+        invalid_memory = await self.client.get("/api/memories?category=secret")
+        short_search = await self.client.get("/api/projects/search?query=x")
+        invalid_job = await self.client.post("/api/automations", json={
+            "name": "Unsafe",
+            "schedule": "interval:5",
+            "job_type": "shell",
+        })
+
+        self.assertEqual(invalid_memory.status_code, 400)
+        self.assertEqual(invalid_memory.json()["detail"], "Invalid memory category")
+        self.assertEqual(short_search.status_code, 422)
+        self.assertEqual(invalid_job.status_code, 400)
+
+    async def test_missing_resources_return_not_found(self):
+        responses = [
+            await self.client.patch("/api/memories/missing", json={"content": "none"}),
+            await self.client.delete("/api/memories/missing"),
+            await self.client.post("/api/approvals/missing", json={"approved": True}),
+            await self.client.patch("/api/automations/missing", json={"enabled": True}),
+            await self.client.post("/api/automations/missing/run"),
+        ]
+
+        for response in responses:
+            with self.subTest(path=response.request.url.path):
+                self.assertEqual(response.status_code, 404)
+                self.assertIn("detail", response.json())
+
+
+if __name__ == "__main__":
+    unittest.main()

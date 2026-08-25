@@ -3,6 +3,26 @@ import "./App.css";
 
 const API = "http://127.0.0.1:8000";
 
+async function requestJson(path, options) {
+  const response = await fetch(`${API}${path}`, options);
+  const text = await response.text();
+  let data = null;
+
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { detail: text };
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(data?.detail || data?.message || `Request failed (${response.status})`);
+  }
+
+  return data;
+}
+
 function App() {
   const [system, setSystem] = useState(null);
   const [message, setMessage] = useState("");
@@ -30,147 +50,182 @@ function App() {
 
   const [loading, setLoading] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [pageLoading, setPageLoading] = useState("");
+  const [appError, setAppError] = useState("");
+
+  function showError(context, error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    setAppError(`${context}: ${detail}`);
+  }
 
   async function loadSystem() {
     try {
-      const res = await fetch(`${API}/api/system`);
-      const data = await res.json();
-
+      const data = await requestJson("/api/system");
       setSystem(data);
       setBackendOnline(true);
-    } catch {
+    } catch (error) {
       setBackendOnline(false);
+      throw error;
     }
   }
 
   async function loadConversations() {
-    try {
-      const res = await fetch(`${API}/api/conversations`);
-      const data = await res.json();
-
-      setConversations(data.conversations || []);
-    } catch (error) {
-      console.error("Unable to load conversations:", error);
-    }
+    const data = await requestJson("/api/conversations");
+    setConversations(data.conversations || []);
   }
 
   async function loadConversation(id) {
-    try {
-      const res = await fetch(
-        `${API}/api/conversations/${id}`
-      );
-
-      const data = await res.json();
-
+    await runPageLoad("Loading conversation", async () => {
+      const data = await requestJson(`/api/conversations/${id}`);
       setConversationId(id);
       setMessages(data.messages || []);
-    } catch (error) {
-      console.error("Unable to load conversation:", error);
-    }
+    });
   }
 
   async function loadMemories() {
-    const res = await fetch(`${API}/api/memories`);
-    const data = await res.json();
+    const data = await requestJson("/api/memories");
     setMemories(data.memories || []);
   }
 
   async function loadProjects() {
-    const res = await fetch(`${API}/api/projects`);
-    const data = await res.json();
+    const data = await requestJson("/api/projects");
     setProjects(data.projects || []);
   }
 
   async function indexProject() {
     setIndexing(true);
+    setAppError("");
     try {
-      await fetch(`${API}/api/projects/index`, { method: "POST" });
+      await requestJson("/api/projects/index", { method: "POST" });
       await loadSafety();
       await loadProjects();
+    } catch (error) {
+      showError("Unable to request project indexing", error);
     } finally {
       setIndexing(false);
     }
   }
 
   async function loadSafety() {
-    const [approvalRes, auditRes] = await Promise.all([
-      fetch(`${API}/api/approvals?state=pending`),
-      fetch(`${API}/api/audit`),
+    const [approvalData, auditData] = await Promise.all([
+      requestJson("/api/approvals?state=pending"),
+      requestJson("/api/audit"),
     ]);
-    const approvalData = await approvalRes.json();
-    const auditData = await auditRes.json();
     setApprovals(approvalData.approvals || []);
     setAudit(auditData.records || []);
   }
 
   async function loadIntegrations() {
-    const res = await fetch(`${API}/api/integrations`);
-    setIntegrations(await res.json());
+    setIntegrations(await requestJson("/api/integrations"));
   }
 
   async function loadAgents() {
-    const res = await fetch(`${API}/api/agents`);
-    setAgentStatus(await res.json());
+    setAgentStatus(await requestJson("/api/agents"));
   }
 
   async function loadAutomations() {
-    const [jobsRes, historyRes] = await Promise.all([
-      fetch(`${API}/api/automations`),
-      fetch(`${API}/api/automations/history`),
+    const [jobsData, historyData] = await Promise.all([
+      requestJson("/api/automations"),
+      requestJson("/api/automations/history"),
     ]);
-    setAutomations((await jobsRes.json()).jobs || []);
-    setAutomationHistory((await historyRes.json()).history || []);
+    setAutomations(jobsData.jobs || []);
+    setAutomationHistory(historyData.history || []);
+  }
+
+  async function runPageLoad(label, task) {
+    setPageLoading(label);
+    setAppError("");
+    try {
+      await task();
+    } catch (error) {
+      showError(label, error);
+    } finally {
+      setPageLoading("");
+    }
+  }
+
+  function openPage(page, loader) {
+    setActivePage(page);
+    if (loader) void runPageLoad(`Loading ${page}`, loader);
+  }
+
+  async function refreshAll() {
+    setInitialLoading(true);
+    setAppError("");
+    const results = await Promise.allSettled([
+      loadSystem(), loadConversations(), loadMemories(), loadProjects(),
+      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(),
+    ]);
+    const failures = results.filter((result) => result.status === "rejected");
+    if (failures.length) {
+      const firstError = failures[0].reason;
+      showError(`Unable to load ${failures.length} NEXUS data source${failures.length === 1 ? "" : "s"}`, firstError);
+    }
+    setInitialLoading(false);
   }
 
   async function createAutomation(event) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    await fetch(`${API}/api/automations`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.fromEntries(form)),
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    await runPageLoad("Creating automation", async () => {
+      await requestJson("/api/automations", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(form)),
+      });
+      formElement.reset();
+      await loadAutomations();
     });
-    event.currentTarget.reset();
-    await loadAutomations();
   }
 
   async function toggleAutomation(job) {
-    await fetch(`${API}/api/automations/${job.id}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: !job.enabled }),
+    await runPageLoad("Updating automation", async () => {
+      await requestJson(`/api/automations/${job.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !job.enabled }),
+      });
+      await loadAutomations();
     });
-    await loadAutomations();
   }
 
   async function runAutomation(job) {
-    await fetch(`${API}/api/automations/${job.id}/run`, { method: "POST" });
-    await Promise.all([loadAutomations(), loadSafety()]);
+    await runPageLoad("Running automation", async () => {
+      await requestJson(`/api/automations/${job.id}/run`, { method: "POST" });
+      await Promise.all([loadAutomations(), loadSafety()]);
+    });
   }
 
   async function decideApproval(id, approved) {
-    await fetch(`${API}/api/approvals/${id}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ approved }),
+    await runPageLoad("Resolving approval", async () => {
+      await requestJson(`/api/approvals/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approved }),
+      });
+      await Promise.all([loadSafety(), loadProjects()]);
     });
-    await Promise.all([loadSafety(), loadProjects()]);
   }
 
   async function saveMemory(event) {
     event.preventDefault();
-    const res = await fetch(`${API}/api/memories`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(memoryForm),
+    await runPageLoad("Saving memory", async () => {
+      await requestJson("/api/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(memoryForm),
+      });
+      setMemoryForm({ category: "fact", key: "", content: "", importance: 5 });
+      await loadMemories();
     });
-    if (!res.ok) return;
-    setMemoryForm({ category: "fact", key: "", content: "", importance: 5 });
-    await loadMemories();
   }
 
   async function deleteMemory(memory) {
     if (!window.confirm(`Forget memory "${memory.key}"? This cannot be undone.`)) return;
-    const res = await fetch(`${API}/api/memories/${memory.id}`, { method: "DELETE" });
-    if (res.ok) await loadMemories();
+    await runPageLoad("Forgetting memory", async () => {
+      await requestJson(`/api/memories/${memory.id}`, { method: "DELETE" });
+      await loadMemories();
+    });
   }
 
   function newConversation() {
@@ -197,9 +252,10 @@ function App() {
 
     setMessage("");
     setLoading(true);
+    setAppError("");
 
     try {
-      const res = await fetch(`${API}/api/chat`, {
+      const data = await requestJson("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -209,8 +265,6 @@ function App() {
           conversation_id: conversationId,
         }),
       });
-
-      const data = await res.json();
 
       setConversationId(data.conversation_id);
 
@@ -232,39 +286,45 @@ function App() {
         ...current,
         {
           role: "assistant",
-          content:
-            "Unable to reach the NEXUS backend.",
+          content: `Unable to complete the request: ${error.message}`,
         },
       ]);
 
-      console.error(error);
+      showError("Chat request failed", error);
     } finally {
       setLoading(false);
     }
   }
 
   async function startRecording() {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    chunksRef.current = [];
-    cancelRecordingRef.current = false;
-    const recorder = new MediaRecorder(stream);
-    recorderRef.current = recorder;
-    recorder.ondataavailable = (event) => chunksRef.current.push(event.data);
-    recorder.onstop = async () => {
-      stream.getTracks().forEach((track) => track.stop());
-      setRecording(false);
-      if (cancelRecordingRef.current) return;
-      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-      const form = new FormData();
-      form.append("audio", blob, "recording.webm");
-      const res = await fetch(`${API}/api/voice/transcribe`, { method: "POST", body: form });
-      if (!res.ok) return;
-      const data = await res.json();
-      setMessage(data.transcript);
-      await sendMessage(data.transcript);
-    };
-    recorder.start();
-    setRecording(true);
+    setAppError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunksRef.current = [];
+      cancelRecordingRef.current = false;
+      const recorder = new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      recorder.ondataavailable = (event) => chunksRef.current.push(event.data);
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        setRecording(false);
+        if (cancelRecordingRef.current) return;
+        try {
+          const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+          const form = new FormData();
+          form.append("audio", blob, "recording.webm");
+          const data = await requestJson("/api/voice/transcribe", { method: "POST", body: form });
+          setMessage(data.transcript);
+          await sendMessage(data.transcript);
+        } catch (error) {
+          showError("Voice transcription failed", error);
+        }
+      };
+      recorder.start();
+      setRecording(true);
+    } catch (error) {
+      showError("Microphone access failed", error);
+    }
   }
 
   function stopRecording(cancel = false) {
@@ -283,21 +343,17 @@ function App() {
   }
 
   useEffect(() => {
-    loadSystem();
-    loadConversations();
-    loadMemories();
-    loadProjects();
-    loadSafety();
-    loadIntegrations();
-    loadAgents();
-    loadAutomations();
+    const initialRefresh = window.setTimeout(() => void refreshAll(), 0);
 
     const interval = setInterval(
-      loadSystem,
+      () => void loadSystem().catch(() => {}),
       5000
     );
 
-    return () => clearInterval(interval);
+    return () => {
+      window.clearTimeout(initialRefresh);
+      clearInterval(interval);
+    };
   }, []);
 
   return (
@@ -350,57 +406,39 @@ function App() {
         <nav>
           <button
             className={activePage === "command" ? "active" : ""}
-            onClick={() => setActivePage("command")}
+            onClick={() => openPage("command")}
           >
             Command Center
           </button>
 
           <button
             className={activePage === "projects" ? "active" : ""}
-            onClick={() => {
-              setActivePage("projects");
-              loadProjects();
-            }}
+            onClick={() => openPage("projects", loadProjects)}
           >Projects</button>
           <button
             className={activePage === "agents" ? "active" : ""}
-            onClick={() => {
-              setActivePage("agents");
-              loadAgents();
-            }}
+            onClick={() => openPage("agents", loadAgents)}
           >Agents</button>
-          <button>System</button>
+          <button onClick={() => openPage("command")}>System</button>
           <button
             className={activePage === "memory" ? "active" : ""}
-            onClick={() => {
-              setActivePage("memory");
-              loadMemories();
-            }}
+            onClick={() => openPage("memory", loadMemories)}
           >Memory</button>
           <button
             className={activePage === "activity" ? "active" : ""}
-            onClick={() => {
-              setActivePage("activity");
-              loadSafety();
-            }}
+            onClick={() => openPage("activity", loadSafety)}
           >Activity / Audit</button>
           <button
             className={activePage === "integrations" ? "active" : ""}
-            onClick={() => {
-              setActivePage("integrations");
-              loadIntegrations();
-            }}
+            onClick={() => openPage("integrations", loadIntegrations)}
           >Integrations</button>
           <button
             className={activePage === "voice" ? "active" : ""}
-            onClick={() => setActivePage("voice")}
+            onClick={() => openPage("voice")}
           >Voice Settings</button>
           <button
             className={activePage === "automations" ? "active" : ""}
-            onClick={() => {
-              setActivePage("automations");
-              loadAutomations();
-            }}
+            onClick={() => openPage("automations", loadAutomations)}
           >Automations</button>
         </nav>
 
@@ -420,6 +458,13 @@ function App() {
       </aside>
 
       <main className="main">
+        {(initialLoading || pageLoading || appError) && (
+          <section className={appError ? "app-status error" : "app-status loading"} aria-live="polite">
+            <span>{appError || pageLoading || "Loading NEXUS data..."}</span>
+            {appError && <button onClick={() => void refreshAll()}>Retry all</button>}
+            {appError && <button className="dismiss" onClick={() => setAppError("")}>Dismiss</button>}
+          </section>
+        )}
         {activePage === "memory" ? (
           <MemoryPage
             memories={memories}
