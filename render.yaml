@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: nexus-command-center
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NEXUS_MODEL_PROVIDER
+        value: gemini
+      - key: NEXUS_GEMINI_MODEL_NAME
+        value: gemini-3.1-flash-lite
+      - key: NEXUS_GEMINI_API_KEY
+        sync: false
+      - key: NEXUS_DATABASE_URL
+        sync: false
+      - key: NEXUS_ACCESS_TOKEN
+        generateValue: true
+      - key: NEXUS_SERVE_FRONTEND
+        value: true
+      - key: NEXUS_AUTOMATION_ENABLED
+        value: true

@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import re
-import sqlite3
 import uuid
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from backend.app.memory.store import DATABASE_PATH
+from backend.app.database import database_connection
 
 
 MEMORY_CATEGORIES = {
@@ -21,19 +19,16 @@ MEMORY_CATEGORIES = {
 
 
 class LongTermMemoryStore:
-    def __init__(self, database_path: str | Path = DATABASE_PATH):
-        self.database_path = Path(database_path)
+    def __init__(
+        self,
+        database_path: str | Path | None = None,
+        database_url: str | None = None,
+    ):
+        self.database_path = Path(database_path) if database_path else None
+        self.database_url = database_url
 
-    @contextmanager
     def _connection(self):
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.database_path)
-        connection.row_factory = sqlite3.Row
-        try:
-            with connection:
-                yield connection
-        finally:
-            connection.close()
+        return database_connection(self.database_path, self.database_url)
 
     def initialize(self):
         with self._connection() as connection:

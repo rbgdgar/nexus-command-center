@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sqlite3
 import uuid
-from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from backend.app.memory.store import DATABASE_PATH
+from backend.app.database import database_connection
 from backend.app.core.logging import log_event
 
 
@@ -33,24 +31,18 @@ class TaskScheduler:
     def __init__(
         self,
         executor: Callable[[str, dict], dict],
-        database_path: str | Path = DATABASE_PATH,
+        database_path: str | Path | None = None,
         poll_seconds: int = 30,
+        database_url: str | None = None,
     ):
         self.executor = executor
-        self.database_path = Path(database_path)
+        self.database_path = Path(database_path) if database_path else None
+        self.database_url = database_url
         self.poll_seconds = poll_seconds
         self._task: asyncio.Task | None = None
 
-    @contextmanager
     def _connection(self):
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.database_path)
-        connection.row_factory = sqlite3.Row
-        try:
-            with connection:
-                yield connection
-        finally:
-            connection.close()
+        return database_connection(self.database_path, self.database_url)
 
     def initialize(self):
         with self._connection() as connection:
@@ -189,7 +181,7 @@ class TaskScheduler:
             await asyncio.sleep(self.poll_seconds)
 
     @staticmethod
-    def _job(row: sqlite3.Row) -> dict:
+    def _job(row) -> dict:
         item = dict(row)
         item["enabled"] = bool(item["enabled"])
         return item

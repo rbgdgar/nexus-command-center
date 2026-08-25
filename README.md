@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite, Ollama, and Gemini. Version 1.5 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, and Gemini. Version 1.6 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -64,6 +64,50 @@ Never commit the API key. Cloud deployments must load it from a managed secret.
 For an internet deployment, also set a high-entropy `NEXUS_ACCESS_TOKEN`. The
 browser keeps this token in session storage and sends it only as an HTTPS bearer
 token. Local development remains open when this setting is empty.
+
+## Online deployment
+
+Online instances use a pooled Neon PostgreSQL connection in
+`NEXUS_DATABASE_URL`; local development continues to use SQLite when that value
+is empty. Create a Neon Free project, copy its pooled connection string, and
+keep it only in host or GitHub secrets.
+
+To copy existing local data once into an empty Neon database:
+
+```powershell
+python scripts/migrate_sqlite_to_postgres.py `
+  --database-url "postgresql://...-pooler.../neondb?sslmode=require"
+```
+
+The migration refuses to write to a non-empty target to prevent duplicate
+messages or history.
+
+### Primary: Google Cloud Run
+
+The GitHub workflow in `.github/workflows/deploy-cloud-run.yml` uses keyless
+Workload Identity Federation and deploys from `main`. Configure these GitHub
+repository settings, then set the `GCP_DEPLOY_ENABLED` variable to `true`:
+
+- Variables: `GCP_PROJECT_ID`
+- Secrets: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`,
+  `NEXUS_DATABASE_URL`, `NEXUS_GEMINI_API_KEY`, `NEXUS_ACCESS_TOKEN`
+
+Cloud Run is configured with zero minimum instances and one maximum instance to
+limit exposure, but Google Cloud still requires a billing account and budgets
+are alerts rather than hard spending caps.
+
+### Strict no-billing switch: Render
+
+The root `render.yaml` creates a Free Docker web service. Connect this GitHub
+repository as a Render Blueprint without adding a payment method, then enter
+`NEXUS_DATABASE_URL` and `NEXUS_GEMINI_API_KEY` when prompted. Render generates
+the access token. Copy that generated value from the service environment to log
+in to NEXUS.
+
+Without a payment method, Render suspends free services instead of charging when
+included usage is exhausted. Free services sleep after inactivity and can take
+about a minute to wake, so this target is a safe fallback rather than an
+always-on production host.
 
 ## Safety model
 

@@ -1,16 +1,14 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 import uuid
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable
 
-from backend.app.memory.store import DATABASE_PATH
+from backend.app.database import database_connection
 from backend.app.core.logging import log_event
 
 
@@ -59,20 +57,18 @@ class ToolRegistry:
 
 
 class ApprovalManager:
-    def __init__(self, registry: ToolRegistry, database_path: str | Path = DATABASE_PATH):
+    def __init__(
+        self,
+        registry: ToolRegistry,
+        database_path: str | Path | None = None,
+        database_url: str | None = None,
+    ):
         self.registry = registry
-        self.database_path = Path(database_path)
+        self.database_path = Path(database_path) if database_path else None
+        self.database_url = database_url
 
-    @contextmanager
     def _connection(self):
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.database_path)
-        connection.row_factory = sqlite3.Row
-        try:
-            with connection:
-                yield connection
-        finally:
-            connection.close()
+        return database_connection(self.database_path, self.database_url)
 
     def initialize(self):
         with self._connection() as connection:
@@ -193,7 +189,7 @@ class ApprovalManager:
             )
 
     @staticmethod
-    def _decode(row: sqlite3.Row) -> dict:
+    def _decode(row) -> dict:
         item = dict(row)
         for field in ("arguments", "result"):
             if item.get(field):

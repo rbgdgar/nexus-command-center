@@ -1,7 +1,8 @@
-import sqlite3
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+from backend.app.database import database_connection
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -10,12 +11,7 @@ DATABASE_PATH = DATA_DIR / "nexus.db"
 
 
 def _connection():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-
-    connection = sqlite3.connect(DATABASE_PATH)
-    connection.row_factory = sqlite3.Row
-
-    return connection
+    return database_connection()
 
 
 def initialize_database():

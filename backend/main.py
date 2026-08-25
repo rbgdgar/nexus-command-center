@@ -1,5 +1,4 @@
 import secrets
-import sqlite3
 from pathlib import Path
 from typing import Optional
 
@@ -61,6 +60,7 @@ from backend.app.voice.providers import (
 )
 from backend.app.automation.scheduler import JOB_TYPES, TaskScheduler
 from backend.app.core.logging import log_event
+from backend.app.database import DatabaseIntegrityError
 
 
 settings = get_settings()
@@ -68,7 +68,7 @@ settings = get_settings()
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="1.5.0",
+    version="1.6.0",
 )
 
 
@@ -170,7 +170,7 @@ async def root():
         return FileResponse(index_path)
     return {
         "name": "NEXUS",
-        "version": "1.5.0",
+        "version": "1.6.0",
         "status": "online",
     }
 
@@ -290,7 +290,7 @@ async def edit_memory(memory_id: str, request: MemoryUpdate):
         memory = memory_store.update(
             memory_id, **request.model_dump(exclude_none=True)
         )
-    except (ValueError, sqlite3.IntegrityError) as error:
+    except (ValueError, DatabaseIntegrityError) as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     if not memory:
         raise HTTPException(status_code=404, detail="Memory not found")

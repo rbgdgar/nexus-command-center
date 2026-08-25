@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     gemini_model_name: str = "gemini-3.1-flash-lite"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     database_path: Path = Path("data/nexus.db")
+    database_url: str | None = None
     project_root: Path = Path(".")
     mcp_servers: str = "[]"
     github_token: str | None = None

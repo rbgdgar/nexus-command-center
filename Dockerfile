@@ -13,8 +13,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     NEXUS_SERVE_FRONTEND=true \
     NEXUS_FRONTEND_DIST_PATH=frontend/dist
 WORKDIR /app
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt requirements-online.txt ./
+RUN pip install --no-cache-dir -r requirements-online.txt
 COPY backend ./backend
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 RUN mkdir -p /app/data

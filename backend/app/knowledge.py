@@ -4,15 +4,14 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 from abc import ABC, abstractmethod
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 
-from backend.app.memory.store import DATABASE_PATH, PROJECT_ROOT
+from backend.app.memory.store import PROJECT_ROOT
+from backend.app.database import database_connection
 
 
 SUPPORTED_SUFFIXES = {
@@ -50,22 +49,16 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
 class ProjectKnowledgeStore:
     def __init__(
         self,
-        database_path: str | Path = DATABASE_PATH,
+        database_path: str | Path | None = None,
         approved_root: str | Path = PROJECT_ROOT,
+        database_url: str | None = None,
     ):
-        self.database_path = Path(database_path)
+        self.database_path = Path(database_path) if database_path else None
+        self.database_url = database_url
         self.approved_root = Path(approved_root).resolve()
 
-    @contextmanager
     def _connection(self):
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.database_path)
-        connection.row_factory = sqlite3.Row
-        try:
-            with connection:
-                yield connection
-        finally:
-            connection.close()
+        return database_connection(self.database_path, self.database_url)
 
     def initialize(self):
         with self._connection() as connection:
@@ -156,8 +149,12 @@ class ProjectKnowledgeStore:
                     (project_id, relative),
                 )
                 connection.execute(
-                    """INSERT OR REPLACE INTO project_files
-                    (project_id, relative_path, content_hash, modified_at) VALUES (?, ?, ?, ?)""",
+                    """INSERT INTO project_files
+                    (project_id, relative_path, content_hash, modified_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(project_id, relative_path) DO UPDATE SET
+                        content_hash = excluded.content_hash,
+                        modified_at = excluded.modified_at""",
                     (project_id, relative, digest, path.stat().st_mtime),
                 )
                 for index, chunk in enumerate(self._chunks(text)):
@@ -179,9 +176,15 @@ class ProjectKnowledgeStore:
                     (project_id, relative),
                 )
             connection.execute(
-                """INSERT OR REPLACE INTO projects
+                """INSERT INTO projects
                 (id, name, root_path, status, indexed_file_count, last_indexed_at)
-                VALUES (?, ?, ?, 'ready', ?, ?)""",
+                VALUES (?, ?, ?, 'ready', ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    name = excluded.name,
+                    root_path = excluded.root_path,
+                    status = excluded.status,
+                    indexed_file_count = excluded.indexed_file_count,
+                    last_indexed_at = excluded.last_indexed_at""",
                 (project_id, root.name, str(root), len(files), now),
             )
         return {**self.status(), "changed_file_count": changed, "stale_file_count": len(stale)}
