@@ -3,6 +3,7 @@ services:
     name: nexus-command-center
     runtime: docker
     plan: free
+    region: singapore
     healthCheckPath: /health
     autoDeploy: true
     envVars:
