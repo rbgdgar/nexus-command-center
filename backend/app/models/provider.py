@@ -74,7 +74,11 @@ def _normalize_schema(schema: Any) -> Any:
         return [_normalize_schema(item) for item in schema]
     if not isinstance(schema, dict):
         return schema
-    normalized = {key: _normalize_schema(value) for key, value in schema.items()}
+    normalized = {
+        key: _normalize_schema(value)
+        for key, value in schema.items()
+        if key != "$schema"
+    }
     if isinstance(normalized.get("type"), str):
         normalized["type"] = normalized["type"].upper()
     return normalized

@@ -8,6 +8,7 @@ from backend.app.models.gemini import GeminiModel
 from backend.app.models.catalog import ModelRegistry
 from backend.app.models.openai_compatible import OpenAICompatibleModel
 from backend.app.models.provider import ChatModelResponse, ChatToolCall
+from backend.app.models.provider import tool_declarations
 from backend.app.models.router import FallbackChatModel
 from backend.app.core.config import Settings
 
@@ -39,6 +40,21 @@ class FailingModel:
 
 
 class ModelProviderTests(unittest.IsolatedAsyncioTestCase):
+    def test_remote_tool_schema_removes_dialect_metadata(self):
+        def remote_tool(**arguments):
+            return arguments
+
+        remote_tool.__nexus_tool_schema__ = {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+        }
+        declaration = tool_declarations([remote_tool])[0]
+        self.assertNotIn("$schema", declaration["parameters"])
+        self.assertEqual(declaration["parameters"]["type"], "OBJECT")
+        self.assertEqual(declaration["parameters"]["properties"]["query"]["type"], "STRING")
+
     async def test_gemini_text_request(self):
         captured = []
 
