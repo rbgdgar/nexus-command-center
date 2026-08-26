@@ -16,6 +16,8 @@ APIs require the configured NEXUS bearer token.
 
 The delivery sequence is documented in [`ROADMAP.md`](ROADMAP.md), and production
 procedures are maintained in [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+For a start-to-current overview, see [`docs/PROJECT-SUMMARY.md`](docs/PROJECT-SUMMARY.md)
+and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Prerequisites
 

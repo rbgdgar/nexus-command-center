@@ -1,0 +1,58 @@
+# NEXUS project summary
+
+NEXUS is a local-first personal AI operating layer. It began as a private
+FastAPI/React workspace with SQLite and Ollama, then grew into a protected,
+deployable command center without giving up local control or safety gates.
+
+## Where it is now
+
+- **Release:** V2.1.0
+- **Repository:** https://github.com/rbgdgar/nexus-command-center
+- **Online service:** https://nexus-command-center-r3h8.onrender.com/
+- **Primary online model:** Gemini free-tier route
+- **Strict no-billing host:** Render Free; Cloud Run remains optional but requires a billing account
+- **Persistence:** SQLite locally; pooled Neon PostgreSQL online
+- **Client:** React/Vite installable PWA with mobile layout and reconnect state
+
+## Evolution from the start
+
+| Stage | What was added | Result |
+| --- | --- | --- |
+| Local foundation | FastAPI API, React/Vite UI, SQLite, Ollama, conversations, memory, project retrieval | Private local command center |
+| V1.7 | CI, readiness checks, request IDs, security headers, deployment operations | Observable and deployable baseline |
+| V1.8 | Capability/cost-aware model gateway, Gemini, Ollama, OpenRouter, Groq, paid-model gate, fallback routing | Free-first multi-model access |
+| V1.9 | Image understanding, image/video adapters, protected media assets, Media Studio | Multimodal workflows |
+| V2.0 | Streamable HTTP MCP, HTTPS/auth/allowlists, tool discovery, specialist agents | Bounded real-world integrations |
+| V2.1 | PWA shell, mobile UX, outbound-only local runner, fixed tools, approval-gated file creation | Usable online and safely connected to a local machine |
+
+## Main capabilities
+
+1. Chat, persistent conversations, long-term memory, project indexing, and retrieval.
+2. Model selection with free-first routing and explicit paid-model opt-in.
+3. Image-to-text understanding plus pluggable image and asynchronous video generation.
+4. MCP discovery and calls for allow-listed remote services, including OpenAI Docs.
+5. Five bounded specialist agents that remain inside NEXUS safety controls.
+6. Voice input, controlled automations, approvals, notifications, and audit-friendly logs.
+7. Local Runner operations: system info, Git status/diff, safe file listing/reading, and approval-gated create-only text files.
+
+## Safety and cost boundaries
+
+- Read-only operations may run automatically; safe writes require approval.
+- Destructive actions are blocked, and arbitrary shell execution is not exposed.
+- MCP endpoints must be HTTPS (loopback is allowed for local development), use secret references rather than inline credentials, and be explicitly allow-listed.
+- Runner communication is outbound polling only; it opens no inbound port.
+- Uploads, generated assets, project roots, and subprocess arguments are bounded.
+- Secrets belong only in local/cloud secret managers. Never commit `.env`, tokens, API keys, databases, logs, or build output.
+
+## Optional providers still available
+
+OpenRouter, Groq, Pollinations, and hosted GitHub MCP can be enabled by adding
+their secrets. OpenAI GPT-5.6 and OpenAI media providers are listed but remain
+disabled unless `NEXUS_ALLOW_PAID_MODELS=true` is deliberately configured.
+
+## How to resume work
+
+Read `AGENTS.md`, `ROADMAP.md`, this file, and `docs/ARCHITECTURE.md` first.
+Treat V1.7–V2.1 as complete. Start any new feature as its own milestone,
+validate it with the required gate, create one dedicated commit, and push it.
+
