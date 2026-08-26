@@ -3,13 +3,13 @@
 Milestones are delivered sequentially. Each version receives the complete validation
 gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continues.
 
-## V1.7 - Production foundation
+## V1.7 - Production foundation (completed)
 
 - Continuous integration for backend and frontend validation.
 - Dependency readiness, request tracing, security headers, and deployment smoke tests.
 - Operational procedures for secrets, deployment, rollback, and diagnostics.
 
-## V1.8 - Secure multi-model gateway
+## V1.8 - Secure multi-model gateway (completed)
 
 - Capability-based model catalog and per-request model selection.
 - Gemini, Ollama, OpenAI, and configurable OpenAI-compatible endpoints.

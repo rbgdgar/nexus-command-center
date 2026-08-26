@@ -50,6 +50,7 @@ from backend.app.security.runtime import (
     tool_registry,
 )
 from backend.app.core.config import get_settings
+from backend.app.models.catalog import ModelRegistry
 from backend.app.integrations.github import GitHubProvider
 from backend.app.integrations.mcp import mcp_adapter
 from backend.app.integrations.infrastructure import infrastructure_status
@@ -67,7 +68,7 @@ from backend.app.database import DatabaseIntegrityError, database_connection
 
 
 settings = get_settings()
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.8.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -161,12 +162,14 @@ voice_service = VoiceService(
 task_scheduler = TaskScheduler(approval_manager.execute_or_request)
 task_scheduler.initialize()
 
-nexus = NexusAgent()
+model_registry = ModelRegistry(settings)
 
 
 class ChatRequest(BaseModel):
     message: str
     conversation_id: Optional[str] = None
+    provider: Optional[str] = None
+    model: Optional[str] = None
 
 
 class MemoryCreate(BaseModel):
@@ -219,8 +222,14 @@ async def public_config():
     return {
         "authentication_required": bool(settings.access_token),
         "model_provider": settings.model_provider,
+        "model": model_registry.public_catalog()["default_model"],
         "version": app.version,
     }
+
+
+@app.get("/api/models")
+async def models():
+    return model_registry.public_catalog()
 
 
 @app.get("/health")
@@ -245,11 +254,7 @@ async def readiness():
     except Exception as error:
         log_event("readiness_failure", dependency="database", error=str(error))
 
-    provider = settings.model_provider.strip().lower()
-    if provider == "gemini":
-        checks["model"]["ready"] = bool(settings.gemini_api_key)
-    elif provider == "ollama":
-        checks["model"]["ready"] = bool(settings.ollama_url)
+    checks["model"]["ready"] = model_registry.provider_ready()
 
     ready = all(check["ready"] for check in checks.values())
     return JSONResponse(
@@ -270,7 +275,10 @@ async def system_status():
 
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
-
+    try:
+        model_client = model_registry.routed(request.provider, request.model)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     conversation_id = request.conversation_id
 
     if (
@@ -288,7 +296,8 @@ async def chat(request: ChatRequest):
         limit=20,
     )
 
-    response = await nexus.run(
+    agent = NexusAgent(model_client=model_client)
+    response = await agent.run(
         request.message,
         history=history,
         relevant_memories=search_memory(request.message, limit=5),
@@ -309,6 +318,8 @@ async def chat(request: ChatRequest):
     return {
         "conversation_id": conversation_id,
         "response": response,
+        "provider": getattr(model_client, "active_provider", model_client.provider_name),
+        "model": getattr(model_client, "active_model", model_client.model),
     }
 
 

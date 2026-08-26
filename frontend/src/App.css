@@ -307,10 +307,22 @@ nav button.active {
   font-size: 18px;
 }
 
-.model {
+.model-picker {
+  display: grid;
+  gap: 5px;
   color: #687386;
   font-size: 10px;
   letter-spacing: 1px;
+}
+
+.model-picker select {
+  max-width: 360px;
+  padding: 8px 10px;
+  border: 1px solid #2d3745;
+  border-radius: 8px;
+  background: #0a0e14;
+  color: #dce4ee;
+  letter-spacing: normal;
 }
 
 .conversation {

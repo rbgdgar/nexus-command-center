@@ -48,8 +48,7 @@ from backend.app.integrations.infrastructure import (
     list_kubernetes_services, plan_terraform, validate_terraform,
 )
 from backend.app.core.logging import log_event
-from backend.app.models.gemini import GeminiModel
-from backend.app.models.ollama import OllamaModel
+from backend.app.models.catalog import ModelRegistry
 
 
 SYSTEM_PROMPT = """
@@ -92,19 +91,8 @@ class NexusAgent:
         settings = get_settings()
         if model_client is not None:
             self.client = model_client
-        elif settings.model_provider == "gemini":
-            self.client = GeminiModel(
-                api_key=settings.gemini_api_key or "",
-                model=settings.gemini_model_name,
-                base_url=settings.gemini_base_url,
-            )
-        elif settings.model_provider == "ollama":
-            self.client = OllamaModel(
-                model=settings.model_name,
-                base_url=settings.ollama_url,
-            )
         else:
-            raise ValueError(f"Unsupported model provider: {settings.model_provider}")
+            self.client = ModelRegistry(settings).routed()
         self.model = self.client.model
         self.provider_name = self.client.provider_name
 

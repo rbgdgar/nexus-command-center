@@ -40,6 +40,8 @@ function App() {
   const [approvals, setApprovals] = useState([]);
   const [audit, setAudit] = useState([]);
   const [integrations, setIntegrations] = useState({ mcp: [], github: {} });
+  const [modelCatalog, setModelCatalog] = useState({ models: [] });
+  const [selectedModel, setSelectedModel] = useState("");
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
   const [recording, setRecording] = useState(false);
   const [voicePlayback, setVoicePlayback] = useState(false);
@@ -133,6 +135,12 @@ function App() {
     setAgentStatus(await requestJson("/api/agents"));
   }
 
+  async function loadModels() {
+    const catalog = await requestJson("/api/models");
+    setModelCatalog(catalog);
+    setSelectedModel((current) => current || `${catalog.default_provider}:${catalog.default_model}`);
+  }
+
   async function loadAutomations() {
     const [jobsData, historyData] = await Promise.all([
       requestJson("/api/automations"),
@@ -164,7 +172,7 @@ function App() {
     setAppError("");
     const results = await Promise.allSettled([
       loadSystem(), loadConversations(), loadMemories(), loadProjects(),
-      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(),
+      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(), loadModels(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length) {
@@ -304,6 +312,7 @@ function App() {
     setAppError("");
 
     try {
+      const [provider, ...modelParts] = selectedModel.split(":");
       const data = await requestJson("/api/chat", {
         method: "POST",
         headers: {
@@ -312,6 +321,8 @@ function App() {
         body: JSON.stringify({
           message: outgoingMessage,
           conversation_id: conversationId,
+          provider: provider || undefined,
+          model: modelParts.join(":") || undefined,
         }),
       });
 
@@ -322,6 +333,7 @@ function App() {
         {
           role: "assistant",
           content: data.response,
+          model: `${data.provider} • ${data.model}`,
         },
       ]);
 
@@ -617,9 +629,16 @@ function App() {
               <h3>NEXUS Assistant</h3>
             </div>
 
-            <span className="model">
-              LOCAL • QWEN3
-            </span>
+            <label className="model-picker">
+              <span>MODEL</span>
+              <select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)}>
+                {(modelCatalog.models || []).map((item) => (
+                  <option key={item.id} value={item.id} disabled={!item.configured || !item.allowed}>
+                    {item.label} • {item.cost_tier}{!item.configured ? " • setup required" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <div className="conversation">
@@ -633,6 +652,7 @@ function App() {
                   key={index}
                   role={item.role}
                   content={item.content}
+                  model={item.model}
                 />
               ))
             )}
@@ -714,7 +734,7 @@ function Metric({ title, value }) {
   );
 }
 
-function ChatMessage({ role, content }) {
+function ChatMessage({ role, content, model }) {
   const isUser = role === "user";
 
   return (
@@ -727,6 +747,7 @@ function ChatMessage({ role, content }) {
     >
       <span className="message-role">
         {isUser ? "YOU" : "NEXUS"}
+        {!isUser && model ? ` • ${model}` : ""}
       </span>
 
       <div className="message-content">

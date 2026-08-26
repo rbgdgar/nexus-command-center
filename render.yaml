@@ -10,9 +10,17 @@ services:
       - key: NEXUS_MODEL_PROVIDER
         value: gemini
       - key: NEXUS_GEMINI_MODEL_NAME
-        value: gemini-3.1-flash-lite
+        value: gemini-3.7-flash
       - key: NEXUS_GEMINI_API_KEY
         sync: false
+      - key: NEXUS_OPENROUTER_API_KEY
+        sync: false
+      - key: NEXUS_GROQ_API_KEY
+        sync: false
+      - key: NEXUS_ALLOW_PAID_MODELS
+        value: false
+      - key: NEXUS_MODEL_FALLBACKS
+        value: gemini,openrouter,groq
       - key: NEXUS_DATABASE_URL
         sync: false
       - key: NEXUS_ACCESS_TOKEN

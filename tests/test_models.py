@@ -5,7 +5,11 @@ import httpx
 
 from backend.app.agents.nexus import NexusAgent
 from backend.app.models.gemini import GeminiModel
+from backend.app.models.catalog import ModelRegistry
+from backend.app.models.openai_compatible import OpenAICompatibleModel
 from backend.app.models.provider import ChatModelResponse, ChatToolCall
+from backend.app.models.router import FallbackChatModel
+from backend.app.core.config import Settings
 
 
 def sample_tool(query: str, limit: int = 5) -> dict:
@@ -24,6 +28,14 @@ class FakeModel:
     async def chat(self, messages, tools):
         self.requests.append((copy.deepcopy(messages), tools))
         return self.responses.pop(0)
+
+
+class FailingModel:
+    provider_name = "failing"
+    model = "failed-model"
+
+    async def chat(self, messages, tools):
+        raise RuntimeError("temporary provider failure")
 
 
 class ModelProviderTests(unittest.IsolatedAsyncioTestCase):
@@ -92,6 +104,61 @@ class ModelProviderTests(unittest.IsolatedAsyncioTestCase):
     def test_gemini_requires_key(self):
         with self.assertRaises(ValueError):
             GeminiModel("")
+
+    async def test_openai_compatible_chat_and_tools(self):
+        requests = []
+
+        def handler(request):
+            requests.append(request)
+            return httpx.Response(200, json={
+                "choices": [{"message": {
+                    "content": "",
+                    "tool_calls": [{"function": {
+                        "name": "sample_tool",
+                        "arguments": '{"query":"nexus","limit":2}',
+                    }}],
+                }}]
+            })
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            model = OpenAICompatibleModel(
+                "groq", "test-model", "https://api.example.test/v1", "secret", client=client
+            )
+            response = await model.chat(
+                [{"role": "user", "content": "Search"}], [sample_tool]
+            )
+
+        self.assertEqual(response.tool_calls[0].arguments["limit"], 2)
+        payload = __import__("json").loads(requests[0].content)
+        self.assertEqual(payload["tools"][0]["function"]["parameters"]["type"], "object")
+        self.assertEqual(requests[0].headers["authorization"], "Bearer secret")
+
+    async def test_router_falls_back_to_working_model(self):
+        working = FakeModel([ChatModelResponse(content="fallback worked")])
+        router = FallbackChatModel([FailingModel(), working])
+
+        response = await router.chat([{"role": "user", "content": "status"}], [])
+
+        self.assertEqual(response.content, "fallback worked")
+        self.assertEqual(router.active_provider, "fake")
+
+    def test_catalog_is_free_first_and_paid_models_are_blocked(self):
+        settings = Settings(
+            _env_file=None,
+            model_provider="gemini",
+            gemini_api_key="secret",
+            openai_api_key="paid-secret",
+            allow_paid_models=False,
+        )
+        registry = ModelRegistry(settings)
+        catalog = registry.public_catalog()
+
+        self.assertTrue(catalog["free_first"])
+        self.assertEqual(catalog["default_model"], "gemini-3.7-flash")
+        paid = next(item for item in catalog["models"] if item["provider"] == "openai")
+        self.assertFalse(paid["allowed"])
+        with self.assertRaises(ValueError):
+            registry.routed("openai", "gpt-5.6-luna")
 
 
 if __name__ == "__main__":

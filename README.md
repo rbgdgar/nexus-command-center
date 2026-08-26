@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, and Gemini. Version 1.7 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 1.8 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -72,6 +72,14 @@ $env:NEXUS_GEMINI_MODEL_NAME = "gemini-3.1-flash-lite"
 ```
 
 Never commit the API key. Cloud deployments must load it from a managed secret.
+
+NEXUS exposes a capability and cost-aware catalog at `/api/models`. The online
+free-first default is Gemini 3.7 Flash. Optional OpenRouter (`openrouter/free`) and
+Groq free-plan routes can be enabled by adding their API keys as cloud secrets.
+Ollama remains the no-API-cost local option. Current OpenAI models are listed but
+cannot run unless `NEXUS_ALLOW_PAID_MODELS=true` is explicitly configured.
+Provider setup, cost policy, and current source references are documented in
+[`docs/MODELS.md`](docs/MODELS.md).
 
 For an internet deployment, also set a high-entropy `NEXUS_ACCESS_TOKEN`. The
 browser keeps this token in session storage and sends it only as an HTTPS bearer
