@@ -124,7 +124,23 @@ class OpenAICompatibleModel:
             else:
                 converted.append({
                     "role": role,
-                    "content": deepcopy(message.get("content", "")),
+                    "content": OpenAICompatibleModel._content(message.get("content", "")),
+                })
+        return converted
+
+    @staticmethod
+    def _content(content: Any) -> Any:
+        if not isinstance(content, list):
+            return deepcopy(content)
+        converted = []
+        for item in content:
+            if item.get("type") == "text":
+                converted.append({"type": "text", "text": item.get("text", "")})
+            elif item.get("type") == "image" and item.get("data"):
+                mime_type = item.get("mime_type", "image/jpeg")
+                converted.append({
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{mime_type};base64,{item['data']}"},
                 })
         return converted
 

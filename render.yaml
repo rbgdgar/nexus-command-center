@@ -17,6 +17,8 @@ services:
         sync: false
       - key: NEXUS_GROQ_API_KEY
         sync: false
+      - key: NEXUS_POLLINATIONS_API_KEY
+        sync: false
       - key: NEXUS_ALLOW_PAID_MODELS
         value: false
       - key: NEXUS_MODEL_FALLBACKS

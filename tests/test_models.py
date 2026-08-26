@@ -88,6 +88,27 @@ class ModelProviderTests(unittest.IsolatedAsyncioTestCase):
         function_response = payloads[0]["contents"][-1]["parts"][0]["functionResponse"]
         self.assertEqual(function_response["name"], "sample_tool")
 
+    async def test_gemini_multimodal_image_mapping(self):
+        payloads = []
+
+        def handler(request):
+            payloads.append(__import__("json").loads(request.content))
+            return httpx.Response(200, json={
+                "candidates": [{"content": {"parts": [{"text": "diagram text"}]}}]
+            })
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            model = GeminiModel("secret", client=client)
+            response = await model.chat([{"role": "user", "content": [
+                {"type": "text", "text": "Extract text"},
+                {"type": "image", "mime_type": "image/png", "data": "aW1hZ2U="},
+            ]}], [])
+
+        self.assertEqual(response.content, "diagram text")
+        image_part = payloads[0]["contents"][0]["parts"][1]["inlineData"]
+        self.assertEqual(image_part["mimeType"], "image/png")
+        self.assertEqual(image_part["data"], "aW1hZ2U=")
+
     async def test_nexus_uses_normalized_provider_loop(self):
         model = FakeModel([
             ChatModelResponse(tool_calls=[ChatToolCall("missing_tool")]),

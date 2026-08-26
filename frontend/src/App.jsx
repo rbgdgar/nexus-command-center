@@ -27,6 +27,19 @@ async function requestJson(path, options) {
   return data;
 }
 
+async function requestMedia(path) {
+  const headers = new Headers();
+  const accessToken = window.sessionStorage.getItem("nexus_access_token");
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  const response = await fetch(`${API}${path}`, { headers });
+  if (!response.ok) {
+    let detail = `Request failed (${response.status})`;
+    try { detail = (await response.json()).detail || detail; } catch { /* binary response */ }
+    throw new Error(detail);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
 function App() {
   const [system, setSystem] = useState(null);
   const [message, setMessage] = useState("");
@@ -42,6 +55,8 @@ function App() {
   const [integrations, setIntegrations] = useState({ mcp: [], github: {} });
   const [modelCatalog, setModelCatalog] = useState({ models: [] });
   const [selectedModel, setSelectedModel] = useState("");
+  const [mediaProviders, setMediaProviders] = useState([]);
+  const [mediaJobs, setMediaJobs] = useState([]);
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
   const [recording, setRecording] = useState(false);
   const [voicePlayback, setVoicePlayback] = useState(false);
@@ -141,6 +156,15 @@ function App() {
     setSelectedModel((current) => current || `${catalog.default_provider}:${catalog.default_model}`);
   }
 
+  async function loadMedia() {
+    const [providersData, jobsData] = await Promise.all([
+      requestJson("/api/media/providers"),
+      requestJson("/api/media/jobs"),
+    ]);
+    setMediaProviders(providersData.providers || []);
+    setMediaJobs(jobsData.jobs || []);
+  }
+
   async function loadAutomations() {
     const [jobsData, historyData] = await Promise.all([
       requestJson("/api/automations"),
@@ -172,7 +196,7 @@ function App() {
     setAppError("");
     const results = await Promise.allSettled([
       loadSystem(), loadConversations(), loadMemories(), loadProjects(),
-      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(), loadModels(),
+      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(), loadModels(), loadMedia(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length) {
@@ -505,6 +529,10 @@ function App() {
             className={activePage === "automations" ? "active" : ""}
             onClick={() => openPage("automations", loadAutomations)}
           >Automations</button>
+          <button
+            className={activePage === "media" ? "active" : ""}
+            onClick={() => openPage("media", loadMedia)}
+          >Media Studio</button>
         </nav>
 
         <div className="sidebar-status">
@@ -551,6 +579,8 @@ function App() {
           <VoiceSettings playback={voicePlayback} setPlayback={setVoicePlayback} />
         ) : activePage === "automations" ? (
           <AutomationsPage jobs={automations} history={automationHistory} onCreate={createAutomation} onToggle={toggleAutomation} onRun={runAutomation} />
+        ) : activePage === "media" ? (
+          <MediaPage providers={mediaProviders} jobs={mediaJobs} models={modelCatalog.models || []} onRefresh={loadMedia} onError={showError} />
         ) : (
           <>
         <header className="header">
@@ -896,6 +926,117 @@ function AutomationsPage({ jobs, history, onCreate, onToggle, onRun }) {
       <section className="audit-list">{history.map((item) => <div key={item.id}><span>{item.started_at}</span><strong>{item.job_id}</strong><code>{item.status}</code></div>)}</section>
     </>
   );
+}
+
+function MediaPage({ providers, jobs, models, onRefresh, onError }) {
+  const configured = providers.filter((provider) => provider.configured && provider.allowed);
+  const visionModels = models.filter((model) => model.configured && model.allowed && model.capabilities?.includes("vision"));
+  const [working, setWorking] = useState("");
+  const [analysis, setAnalysis] = useState("");
+  const [preview, setPreview] = useState(null);
+
+  useEffect(() => () => {
+    if (preview?.url) URL.revokeObjectURL(preview.url);
+  }, [preview]);
+
+  async function analyzeImage(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const [provider, ...modelParts] = String(form.get("vision_model") || "").split(":");
+    form.delete("vision_model");
+    if (provider) form.set("provider", provider);
+    if (modelParts.length) form.set("model", modelParts.join(":"));
+    setWorking("Understanding image...");
+    try {
+      const result = await requestJson("/api/media/understand", { method: "POST", body: form });
+      setAnalysis(`${result.response}\n\n${result.provider} · ${result.model}`);
+    } catch (error) {
+      onError("Image understanding failed", error);
+    } finally { setWorking(""); }
+  }
+
+  async function generate(event, kind) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const body = Object.fromEntries(form);
+    if (kind === "images") {
+      body.width = Number(body.width);
+      body.height = Number(body.height);
+    } else {
+      body.duration = Number(body.duration);
+    }
+    setWorking(kind === "images" ? "Generating image..." : "Submitting video...");
+    try {
+      const job = await requestJson(`/api/media/${kind}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      await onRefresh();
+      if (job.asset_url) await openAsset(job);
+    } catch (error) {
+      onError(`${kind === "images" ? "Image" : "Video"} generation failed`, error);
+    } finally { setWorking(""); }
+  }
+
+  async function openAsset(job) {
+    setWorking("Loading protected media...");
+    try {
+      const url = await requestMedia(job.asset_url);
+      setPreview({ url, kind: job.kind, prompt: job.prompt });
+    } catch (error) {
+      onError("Unable to load media", error);
+    } finally { setWorking(""); }
+  }
+
+  const defaultProvider = configured[0];
+  return (
+    <>
+      <header className="header"><div><p className="eyebrow">MULTIMODAL WORKSPACE</p><h2>Media Studio</h2><p className="description">Understand images with vision models, or create images and asynchronous videos through configured providers.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh jobs</button></header>
+      {working && <p className="media-working">{working}</p>}
+      <section className="media-grid">
+        <form className="media-form" onSubmit={analyzeImage}>
+          <h3>Image to text</h3>
+          <input name="image" type="file" accept="image/png,image/jpeg,image/webp" required />
+          <textarea name="prompt" defaultValue="Describe this image and extract all visible text." />
+          <select name="vision_model" required defaultValue={visionModels[0] ? `${visionModels[0].provider}:${visionModels[0].model}` : ""}>
+            {visionModels.length === 0 && <option value="">No configured vision model</option>}
+            {visionModels.map((model) => <option key={`${model.provider}:${model.model}`} value={`${model.provider}:${model.model}`}>{model.label} · {model.cost_tier}</option>)}
+          </select>
+          <button disabled={!visionModels.length || Boolean(working)}>Understand image</button>
+          {analysis && <pre className="media-analysis">{analysis}</pre>}
+        </form>
+        <form className="media-form" onSubmit={(event) => generate(event, "images")}>
+          <h3>Image generator</h3>
+          <textarea name="prompt" required placeholder="Describe the image to create" />
+          <ProviderFields providers={configured} kind="image" />
+          <div className="media-size"><select name="width" defaultValue="1024"><option>512</option><option>768</option><option>1024</option><option>1280</option><option>1536</option></select><select name="height" defaultValue="1024"><option>512</option><option>768</option><option>1024</option><option>1280</option><option>1536</option></select></div>
+          <button disabled={!defaultProvider || Boolean(working)}>Generate image</button>
+          {!configured.length && <p>Add a Pollinations key for free credits, or explicitly enable a paid provider.</p>}
+        </form>
+        <form className="media-form" onSubmit={(event) => generate(event, "videos")}>
+          <h3>Video generator</h3>
+          <textarea name="prompt" required placeholder="Describe the video to create" />
+          <ProviderFields providers={configured} kind="video" />
+          <div className="media-size"><input name="duration" type="number" min="2" max="20" defaultValue="4" /><select name="aspect_ratio" defaultValue="16:9"><option>16:9</option><option>9:16</option></select></div>
+          <button disabled={!defaultProvider || Boolean(working)}>Queue video</button>
+          <p>Video generation runs in the background; refresh jobs to see completion.</p>
+        </form>
+      </section>
+      {preview && <section className="media-preview"><h3>Protected preview</h3><p>{preview.prompt}</p>{preview.kind === "video" ? <video src={preview.url} controls /> : <img src={preview.url} alt={preview.prompt} />}</section>}
+      <h3 className="section-title">Generation jobs</h3>
+      <section className="media-jobs">
+        {jobs.map((job) => <article key={job.id}><div><strong>{job.kind} · {job.model}</strong><span>{job.status}</span></div><p>{job.prompt}</p>{job.error && <code>{job.error}</code>}{job.asset_url && <button onClick={() => void openAsset(job)}>Open protected asset</button>}</article>)}
+        {!jobs.length && <p className="description">No media has been generated yet.</p>}
+      </section>
+    </>
+  );
+}
+
+function ProviderFields({ providers, kind }) {
+  const options = providers.flatMap((provider) => (kind === "image" ? provider.image_models : provider.video_models).map((model) => ({ provider: provider.provider, model, cost: provider.cost_tier })));
+  const first = options[0];
+  const [selection, setSelection] = useState(first ? `${first.provider}:${first.model}` : "");
+  const [provider, ...modelParts] = selection.split(":");
+  return <><select value={selection} onChange={(event) => setSelection(event.target.value)} disabled={!options.length}>{!options.length && <option value="">No configured provider</option>}{options.map((item) => <option key={`${item.provider}:${item.model}`} value={`${item.provider}:${item.model}`}>{item.provider} · {item.model} · {item.cost}</option>)}</select><input type="hidden" name="provider" value={provider} /><input type="hidden" name="model" value={modelParts.join(":")} /></>;
 }
 
 export default App;

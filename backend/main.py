@@ -1,3 +1,4 @@
+import base64
 import re
 import secrets
 import time
@@ -51,6 +52,7 @@ from backend.app.security.runtime import (
 )
 from backend.app.core.config import get_settings
 from backend.app.models.catalog import ModelRegistry
+from backend.app.media.service import MediaService
 from backend.app.integrations.github import GitHubProvider
 from backend.app.integrations.mcp import mcp_adapter
 from backend.app.integrations.infrastructure import infrastructure_status
@@ -68,7 +70,7 @@ from backend.app.database import DatabaseIntegrityError, database_connection
 
 
 settings = get_settings()
-APP_VERSION = "1.8.0"
+APP_VERSION = "1.9.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -91,6 +93,8 @@ initialize_database()
 initialize_memory()
 initialize_project_knowledge()
 initialize_safety()
+media_service = MediaService(settings)
+media_service.initialize()
 
 try:
     mcp_adapter.load_json(settings.mcp_servers)
@@ -205,6 +209,22 @@ class AutomationToggle(BaseModel):
     enabled: bool
 
 
+class ImageGenerationRequest(BaseModel):
+    prompt: str
+    provider: str = "pollinations"
+    model: str = "flux"
+    width: int = 1024
+    height: int = 1024
+
+
+class VideoGenerationRequest(BaseModel):
+    prompt: str
+    provider: str = "pollinations"
+    model: str = "wan-fast"
+    duration: int = 4
+    aspect_ratio: str = "16:9"
+
+
 @app.get("/")
 async def root():
     index_path = settings.frontend_dist_path / "index.html"
@@ -230,6 +250,93 @@ async def public_config():
 @app.get("/api/models")
 async def models():
     return model_registry.public_catalog()
+
+
+@app.get("/api/media/providers")
+async def media_providers():
+    return {"providers": media_service.providers()}
+
+
+@app.post("/api/media/understand")
+async def understand_image(
+    image: UploadFile,
+    prompt: str = "Describe this image and extract all visible text.",
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+):
+    media_type = image.content_type or "application/octet-stream"
+    if media_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=400, detail="JPEG, PNG, or WebP image required")
+    data = await image.read(settings.media_max_upload_bytes + 1)
+    if not data or len(data) > settings.media_max_upload_bytes:
+        raise HTTPException(status_code=400, detail="Image is empty or exceeds the upload limit")
+    try:
+        profile = model_registry.select_profile(provider, model)
+        if "vision" not in profile.capabilities:
+            raise ValueError("Selected model does not support image understanding")
+        client = model_registry.routed(profile.provider, profile.model)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    response = await client.chat([{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image", "mime_type": media_type, "data": base64.b64encode(data).decode()},
+        ],
+    }], [])
+    return {"response": response.content, "provider": profile.provider, "model": profile.model}
+
+
+@app.post("/api/media/images", status_code=201)
+async def generate_image(request: ImageGenerationRequest):
+    if not request.prompt.strip() or len(request.prompt) > 4000:
+        raise HTTPException(status_code=400, detail="Image prompt must be 1-4000 characters")
+    if request.width not in {512, 768, 1024, 1280, 1536} or request.height not in {
+        512, 768, 1024, 1280, 1536,
+    }:
+        raise HTTPException(status_code=400, detail="Unsupported image dimensions")
+    try:
+        return await media_service.generate_image(**request.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (httpx.HTTPError, RuntimeError) as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+@app.post("/api/media/videos", status_code=202)
+async def generate_video(request: VideoGenerationRequest):
+    if not request.prompt.strip() or len(request.prompt) > 4000:
+        raise HTTPException(status_code=400, detail="Video prompt must be 1-4000 characters")
+    if request.duration < 2 or request.duration > 20:
+        raise HTTPException(status_code=400, detail="Video duration must be 2-20 seconds")
+    if request.aspect_ratio not in {"16:9", "9:16"}:
+        raise HTTPException(status_code=400, detail="Unsupported video aspect ratio")
+    try:
+        return media_service.submit_video(**request.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/api/media/jobs")
+async def media_jobs(limit: int = 50):
+    return {"jobs": media_service.list_jobs(limit)}
+
+
+@app.get("/api/media/jobs/{job_id}")
+async def media_job(job_id: str):
+    job = media_service.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Media job not found")
+    return job
+
+
+@app.get("/api/media/assets/{job_id}")
+async def media_asset(job_id: str):
+    path = media_service.asset_path(job_id)
+    job = media_service.get_job(job_id)
+    if not path or not job:
+        raise HTTPException(status_code=404, detail="Media asset not found")
+    return FileResponse(path, media_type=job.get("media_type"), filename=path.name)
 
 
 @app.get("/health")

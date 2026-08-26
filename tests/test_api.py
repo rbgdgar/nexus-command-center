@@ -21,7 +21,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "1.8.0", "status": "online"
+            "name": "NEXUS", "version": "1.9.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -72,6 +72,8 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "/api/automations/history": "history",
             "/api/notifications": "notifications",
             "/api/models": "models",
+            "/api/media/providers": "providers",
+            "/api/media/jobs": "jobs",
         }
 
         for path, key in contracts.items():
@@ -93,12 +95,17 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "provider": "untrusted-provider",
             "model": "unknown",
         })
+        invalid_image = await self.client.post(
+            "/api/media/understand",
+            files={"image": ("notes.txt", b"not an image", "text/plain")},
+        )
 
         self.assertEqual(invalid_memory.status_code, 400)
         self.assertEqual(invalid_memory.json()["detail"], "Invalid memory category")
         self.assertEqual(short_search.status_code, 422)
         self.assertEqual(invalid_job.status_code, 400)
         self.assertEqual(invalid_model.status_code, 400)
+        self.assertEqual(invalid_image.status_code, 400)
 
     async def test_missing_resources_return_not_found(self):
         responses = [

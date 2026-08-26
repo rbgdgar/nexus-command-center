@@ -106,6 +106,11 @@ class ModelRegistry:
             return False
         return profile.configured and profile.allowed
 
+    def select_profile(self, provider: str | None, model: str | None) -> ModelProfile:
+        selected_provider = (provider or self.settings.model_provider).strip().lower()
+        selected_model = model or self._default_model(selected_provider)
+        return self._profile(selected_provider, selected_model)
+
     def _profile(self, provider: str, model: str) -> ModelProfile:
         profile = next(
             (item for item in self.profiles() if item.provider == provider and item.model == model),

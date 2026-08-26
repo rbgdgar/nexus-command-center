@@ -15,7 +15,7 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Gemini, Ollama, OpenAI, and configurable OpenAI-compatible endpoints.
 - Free-first routing, explicit cost labels, fallback policy, and provider health.
 
-## V1.9 - Multimodal media
+## V1.9 - Multimodal media (completed)
 
 - Image inputs for model-based understanding and extraction.
 - Pluggable image generation and asynchronous video generation.

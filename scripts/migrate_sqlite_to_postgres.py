@@ -26,6 +26,7 @@ TABLES = (
     "audit_log",
     "automation_jobs",
     "automation_history",
+    "media_jobs",
 )
 GENERATED_IDS = {"messages", "project_chunks", "audit_log", "automation_history"}
 
@@ -40,12 +41,14 @@ def initialize_target(database_url: str):
     from backend.app.memory.long_term import initialize_memory
     from backend.app.memory.store import initialize_database
     from backend.app.security.runtime import approval_manager
+    from backend.app.media.service import MediaService
 
     initialize_database()
     initialize_memory()
     initialize_project_knowledge()
     approval_manager.initialize()
     TaskScheduler(lambda _tool, _arguments: {}).initialize()
+    MediaService(get_settings()).initialize()
 
 
 def migrate(source_path: Path, database_url: str) -> dict[str, int]:

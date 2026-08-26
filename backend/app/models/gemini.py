@@ -77,9 +77,7 @@ class GeminiModel:
                 })
                 continue
 
-            parts: list[dict[str, Any]] = []
-            if message.get("content"):
-                parts.append({"text": message["content"]})
+            parts = GeminiModel._content_parts(message.get("content"))
             for tool_call in message.get("tool_calls", []):
                 parts.append({
                     "functionCall": {
@@ -99,6 +97,23 @@ class GeminiModel:
         if tools:
             payload["tools"] = [{"functionDeclarations": tool_declarations(tools)}]
         return payload
+
+    @staticmethod
+    def _content_parts(content: Any) -> list[dict[str, Any]]:
+        if isinstance(content, str):
+            return [{"text": content}] if content else []
+        parts = []
+        for item in content or []:
+            if item.get("type") == "text" and item.get("text"):
+                parts.append({"text": item["text"]})
+            elif item.get("type") == "image" and item.get("data"):
+                parts.append({
+                    "inlineData": {
+                        "mimeType": item.get("mime_type", "image/jpeg"),
+                        "data": item["data"],
+                    }
+                })
+        return parts
 
     @staticmethod
     def _parse(data: dict[str, Any]) -> ChatModelResponse:

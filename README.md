@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 1.8 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 1.9 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -68,7 +68,7 @@ free-tier API key in Google AI Studio and set these values outside Git:
 ```powershell
 $env:NEXUS_MODEL_PROVIDER = "gemini"
 $env:NEXUS_GEMINI_API_KEY = "your-key"
-$env:NEXUS_GEMINI_MODEL_NAME = "gemini-3.1-flash-lite"
+$env:NEXUS_GEMINI_MODEL_NAME = "gemini-3.7-flash"
 ```
 
 Never commit the API key. Cloud deployments must load it from a managed secret.
@@ -80,6 +80,15 @@ Ollama remains the no-API-cost local option. Current OpenAI models are listed bu
 cannot run unless `NEXUS_ALLOW_PAID_MODELS=true` is explicitly configured.
 Provider setup, cost policy, and current source references are documented in
 [`docs/MODELS.md`](docs/MODELS.md).
+
+## Multimodal media
+
+Media Studio accepts JPEG, PNG, and WebP uploads for vision-capable models. It
+also provides pluggable image generation and asynchronous video generation.
+Pollinations is the free-credit option and requires `NEXUS_POLLINATIONS_API_KEY`;
+OpenAI image and video generation remains disabled unless paid models are
+explicitly enabled. See [`docs/MEDIA.md`](docs/MEDIA.md) for provider and storage
+details.
 
 For an internet deployment, also set a high-entropy `NEXUS_ACCESS_TOKEN`. The
 browser keeps this token in session storage and sends it only as an HTTPS bearer

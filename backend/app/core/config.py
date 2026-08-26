@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     allow_paid_models: bool = False
     ollama_enabled: bool = False
     public_url: str = "https://nexus-command-center-r3h8.onrender.com"
+    pollinations_api_key: str | None = None
+    pollinations_base_url: str = "https://gen.pollinations.ai"
+    media_storage_path: Path = Path("data/media")
+    media_max_upload_bytes: int = 10 * 1024 * 1024
+    media_max_image_bytes: int = 20 * 1024 * 1024
+    media_max_video_bytes: int = 250 * 1024 * 1024
     database_path: Path = Path("data/nexus.db")
     database_url: str | None = None
     project_root: Path = Path(".")
