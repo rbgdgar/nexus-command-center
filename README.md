@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 1.9 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.1 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -97,6 +97,18 @@ discovered tools available to NEXUS and its bounded specialist runs. The public
 OpenAI documentation MCP is configured by default. The official GitHub remote
 MCP can be enabled with a fine-grained token stored in `NEXUS_GITHUB_TOKEN`.
 Configuration and safety rules are documented in [`docs/MCP.md`](docs/MCP.md).
+
+## Installable client and local runner
+
+The production frontend is an installable PWA with an offline application shell,
+mobile layout, and automatic reconnect status. API responses and bearer tokens
+are never placed in the service-worker cache.
+
+The Local Runner page pairs a machine and queues fixed allow-listed operations
+over outbound HTTPS polling. It exposes no local port and cannot execute arbitrary
+shell commands. Read-only inspection runs automatically; creating a new text file
+requires approval and existing files cannot be overwritten. Setup and recovery
+commands are in [`docs/RUNNER.md`](docs/RUNNER.md).
 
 For an internet deployment, also set a high-entropy `NEXUS_ACCESS_TOKEN`. The
 browser keeps this token in session storage and sends it only as an HTTPS bearer

@@ -57,6 +57,8 @@ function App() {
   const [selectedModel, setSelectedModel] = useState("");
   const [mediaProviders, setMediaProviders] = useState([]);
   const [mediaJobs, setMediaJobs] = useState([]);
+  const [runnerData, setRunnerData] = useState({ nodes: [], jobs: [], tools: [] });
+  const [runnerPairing, setRunnerPairing] = useState(null);
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
   const [recording, setRecording] = useState(false);
   const [voicePlayback, setVoicePlayback] = useState(false);
@@ -71,6 +73,7 @@ function App() {
 
   const [loading, setLoading] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
+  const [networkOnline, setNetworkOnline] = useState(() => navigator.onLine);
   const [initialLoading, setInitialLoading] = useState(true);
   const [pageLoading, setPageLoading] = useState("");
   const [appError, setAppError] = useState("");
@@ -180,6 +183,50 @@ function App() {
     setMediaJobs(jobsData.jobs || []);
   }
 
+  async function loadRunner() {
+    setRunnerData(await requestJson("/api/runner"));
+  }
+
+  async function pairRunner(event) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    await runPageLoad("Pairing local runner", async () => {
+      const result = await requestJson("/api/runner/nodes", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: form.get("name") }),
+      });
+      setRunnerPairing(result);
+      formElement.reset();
+      await loadRunner();
+    });
+  }
+
+  async function createRunnerJob(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    await runPageLoad("Queueing local runner job", async () => {
+      let args = {};
+      try { args = JSON.parse(form.get("arguments") || "{}"); } catch { throw new Error("Arguments must be valid JSON"); }
+      await requestJson("/api/runner/jobs", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ node_id: form.get("node_id"), tool: form.get("tool"), arguments: args }),
+      });
+      await Promise.all([loadRunner(), loadSafety()]);
+    });
+  }
+
+  async function disableRunner(node) {
+    if (!window.confirm(`Disable runner "${node.name}"? Its token will stop working.`)) return;
+    await runPageLoad("Disabling local runner", async () => {
+      await requestJson(`/api/runner/nodes/${node.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: false }),
+      });
+      await loadRunner();
+    });
+  }
+
   async function loadAutomations() {
     const [jobsData, historyData] = await Promise.all([
       requestJson("/api/automations"),
@@ -211,7 +258,7 @@ function App() {
     setAppError("");
     const results = await Promise.allSettled([
       loadSystem(), loadConversations(), loadMemories(), loadProjects(),
-      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(), loadModels(), loadMedia(),
+      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(), loadModels(), loadMedia(), loadRunner(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length) {
@@ -456,6 +503,17 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const online = () => setNetworkOnline(true);
+    const offline = () => setNetworkOnline(false);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
+    return () => {
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", offline);
+    };
+  }, []);
+
   if (authRequired && !accessToken) {
     return <AccessGate onSubmit={signIn} error={authError} />;
   }
@@ -548,6 +606,10 @@ function App() {
             className={activePage === "media" ? "active" : ""}
             onClick={() => openPage("media", loadMedia)}
           >Media Studio</button>
+          <button
+            className={activePage === "runner" ? "active" : ""}
+            onClick={() => openPage("runner", loadRunner)}
+          >Local Runner</button>
         </nav>
 
         <div className="sidebar-status">
@@ -567,6 +629,7 @@ function App() {
       </aside>
 
       <main className="main">
+        {!networkOnline && <section className="app-status error" aria-live="polite">Device offline. The installed NEXUS shell remains available and will reconnect automatically.</section>}
         {(initialLoading || pageLoading || appError) && (
           <section className={appError ? "app-status error" : "app-status loading"} aria-live="polite">
             <span>{appError || pageLoading || "Loading NEXUS data..."}</span>
@@ -596,6 +659,8 @@ function App() {
           <AutomationsPage jobs={automations} history={automationHistory} onCreate={createAutomation} onToggle={toggleAutomation} onRun={runAutomation} />
         ) : activePage === "media" ? (
           <MediaPage providers={mediaProviders} jobs={mediaJobs} models={modelCatalog.models || []} onRefresh={loadMedia} onError={showError} />
+        ) : activePage === "runner" ? (
+          <RunnerPage data={runnerData} pairing={runnerPairing} onPair={pairRunner} onCreateJob={createRunnerJob} onDisable={disableRunner} onRefresh={loadRunner} />
         ) : (
           <>
         <header className="header">
@@ -1068,6 +1133,35 @@ function ProviderFields({ providers, kind }) {
   const [selection, setSelection] = useState(first ? `${first.provider}:${first.model}` : "");
   const [provider, ...modelParts] = selection.split(":");
   return <><select value={selection} onChange={(event) => setSelection(event.target.value)} disabled={!options.length}>{!options.length && <option value="">No configured provider</option>}{options.map((item) => <option key={`${item.provider}:${item.model}`} value={`${item.provider}:${item.model}`}>{item.provider} · {item.model} · {item.cost}</option>)}</select><input type="hidden" name="provider" value={provider} /><input type="hidden" name="model" value={modelParts.join(":")} /></>;
+}
+
+function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }) {
+  return (
+    <>
+      <header className="header"><div><p className="eyebrow">OUTBOUND-ONLY MACHINE BRIDGE</p><h2>Local Runner</h2><p className="description">Run allow-listed jobs on your approved local root without exposing an inbound port.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh</button></header>
+      <section className="runner-grid">
+        <form className="media-form" onSubmit={onPair}>
+          <h3>Pair a machine</h3>
+          <input name="name" required placeholder="Development laptop" />
+          <button>Generate one-time credentials</button>
+          <p>The runner token is shown once. Store it locally, never in Git.</p>
+        </form>
+        <form className="media-form" onSubmit={onCreateJob}>
+          <h3>Queue a job</h3>
+          <select name="node_id" required defaultValue=""><option value="" disabled>Select runner</option>{data.nodes.map((node) => <option value={node.id} key={node.id}>{node.name}</option>)}</select>
+          <select name="tool" required defaultValue=""><option value="" disabled>Select tool</option>{data.tools.map((tool) => <option value={tool.name} key={tool.name}>{tool.name} · {tool.risk_level}</option>)}</select>
+          <textarea name="arguments" defaultValue="{}" aria-label="JSON arguments" />
+          <button disabled={!data.nodes.length}>Queue job</button>
+          <p>Safe writes appear in Activity for approval. Destructive tools do not exist in the runner.</p>
+        </form>
+      </section>
+      {pairing && <section className="runner-secret"><h3>Copy these values now</h3><p>This token cannot be shown again.</p><code>NEXUS_RUNNER_ID={pairing.node.id}</code><code>NEXUS_RUNNER_TOKEN={pairing.runner_token}</code><code>NEXUS_URL={window.location.origin}</code></section>}
+      <h3 className="section-title">Paired machines</h3>
+      <section className="media-jobs">{data.nodes.map((node) => <article key={node.id}><div><strong>{node.name}</strong><span>{node.active ? "paired" : "disabled"}</span></div><p>{node.capabilities.join(" · ")}</p><code>Last seen: {node.last_seen_at || "Never"}</code>{node.active && <button onClick={() => onDisable(node)}>Disable runner</button>}</article>)}{!data.nodes.length && <p className="description">No local runner paired.</p>}</section>
+      <h3 className="section-title">Runner jobs</h3>
+      <section className="media-jobs">{data.jobs.map((job) => <article key={job.id}><div><strong>{job.tool}</strong><span>{job.state}</span></div><p>{JSON.stringify(job.arguments)}</p>{job.result && <pre className="media-analysis">{JSON.stringify(job.result, null, 2)}</pre>}</article>)}{!data.jobs.length && <p className="description">No runner jobs queued.</p>}</section>
+    </>
+  );
 }
 
 export default App;

@@ -21,7 +21,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.0.0", "status": "online"
+            "name": "NEXUS", "version": "2.1.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -74,6 +74,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "/api/models": "models",
             "/api/media/providers": "providers",
             "/api/media/jobs": "jobs",
+            "/api/runner": "nodes",
         }
 
         for path, key in contracts.items():
@@ -99,6 +100,10 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "/api/media/understand",
             files={"image": ("notes.txt", b"not an image", "text/plain")},
         )
+        invalid_runner = await self.client.post(
+            "/api/runner/nodes/missing/poll",
+            headers={"Authorization": "Bearer invalid-runner-token"},
+        )
 
         self.assertEqual(invalid_memory.status_code, 400)
         self.assertEqual(invalid_memory.json()["detail"], "Invalid memory category")
@@ -106,6 +111,8 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(invalid_job.status_code, 400)
         self.assertEqual(invalid_model.status_code, 400)
         self.assertEqual(invalid_image.status_code, 400)
+        self.assertEqual(invalid_runner.status_code, 401)
+        self.assertEqual(invalid_runner.json()["detail"], "Invalid runner credentials")
 
     async def test_missing_resources_return_not_found(self):
         responses = [

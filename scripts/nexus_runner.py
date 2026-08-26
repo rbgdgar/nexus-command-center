@@ -1,0 +1,170 @@
+"""Outbound-only NEXUS local runner with a fixed, non-destructive tool allowlist."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlparse
+
+
+EXCLUDED_PARTS = {
+    ".git", ".venv", "node_modules", "dist", "__pycache__", "logs", "data",
+}
+SECRET_NAMES = {".env", ".env.deployment", "credentials", "credentials.json"}
+
+
+class LocalRunner:
+    def __init__(self):
+        self.url = os.environ.get("NEXUS_URL", "").rstrip("/")
+        self.node_id = os.environ.get("NEXUS_RUNNER_ID", "")
+        self.token = os.environ.get("NEXUS_RUNNER_TOKEN", "")
+        self.root = Path(os.environ.get("NEXUS_RUNNER_ROOT", ".")).resolve()
+        self._validate_configuration()
+
+    def run(self, once=False, interval=10):
+        print(f"NEXUS runner online: node={self.node_id} root={self.root}")
+        while True:
+            try:
+                job = self._request("POST", f"/api/runner/nodes/{self.node_id}/poll")
+                if job:
+                    self._execute_and_report(job)
+            except (OSError, ValueError, urllib.error.URLError) as error:
+                print(f"Runner connection error: {error}")
+            if once:
+                return
+            time.sleep(max(5, interval))
+
+    def _execute_and_report(self, job):
+        try:
+            result = self.execute(job["tool"], job.get("arguments") or {})
+            succeeded = True
+        except Exception as error:
+            result = {"error": str(error)}
+            succeeded = False
+        self._request("POST", f"/api/runner/nodes/{self.node_id}/result", {
+            "job_id": job["id"], "succeeded": succeeded, "result": result,
+        })
+
+    def execute(self, tool, arguments):
+        handlers = {
+            "system_info": self.system_info,
+            "git_status": self.git_status,
+            "git_diff": self.git_diff,
+            "list_files": self.list_files,
+            "read_text_file": self.read_text_file,
+            "create_text_file": self.create_text_file,
+        }
+        handler = handlers.get(tool)
+        if not handler:
+            raise ValueError("Runner tool is not allow-listed")
+        return handler(**arguments)
+
+    def system_info(self):
+        return {
+            "computer_name": platform.node(), "operating_system": platform.system(),
+            "os_version": platform.version(), "architecture": platform.machine(),
+            "python_version": platform.python_version(),
+        }
+
+    def git_status(self):
+        return self._git(["status", "--short", "--branch"])
+
+    def git_diff(self):
+        return self._git(["diff", "--"])
+
+    def list_files(self, path=".", limit=200):
+        target = self._safe_path(path)
+        if not target.is_dir():
+            raise ValueError("Requested path is not a directory")
+        files = []
+        for item in target.rglob("*"):
+            relative = item.relative_to(self.root)
+            if self._excluded(relative) or not item.is_file():
+                continue
+            files.append(str(relative))
+            if len(files) >= max(1, min(int(limit), 500)):
+                break
+        return {"root": str(self.root), "files": files}
+
+    def read_text_file(self, path, max_chars=50000):
+        target = self._safe_path(path)
+        if not target.is_file() or target.stat().st_size > 2_000_000:
+            raise ValueError("File is missing or too large")
+        content = target.read_text(encoding="utf-8")
+        return {"path": str(target.relative_to(self.root)), "content": content[:max(1, min(int(max_chars), 100000))]}
+
+    def create_text_file(self, path, content):
+        target = self._safe_path(path)
+        if len(content.encode()) > 200000:
+            raise ValueError("New file content exceeds 200 KB")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("x", encoding="utf-8") as output:
+            output.write(content)
+        return {"created": str(target.relative_to(self.root)), "bytes": len(content.encode())}
+
+    def _git(self, arguments):
+        completed = subprocess.run(
+            ["git", "-C", str(self.root), *arguments], shell=False,
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        return {"returncode": completed.returncode, "output": (completed.stdout or completed.stderr)[:100000]}
+
+    def _safe_path(self, value):
+        target = (self.root / value).resolve()
+        try:
+            relative = target.relative_to(self.root)
+        except ValueError as error:
+            raise ValueError("Path escapes the approved runner root") from error
+        if self._excluded(relative):
+            raise ValueError("Path is excluded by runner safety policy")
+        return target
+
+    @staticmethod
+    def _excluded(relative):
+        parts = set(relative.parts)
+        return bool(parts & EXCLUDED_PARTS) or relative.name.lower() in SECRET_NAMES
+
+    def _request(self, method, path, payload=None):
+        data = json.dumps(payload).encode() if payload is not None else None
+        request = urllib.request.Request(
+            f"{self.url}{path}", data=data, method=method,
+            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                body = response.read()
+                return json.loads(body) if body else None
+        except urllib.error.HTTPError as error:
+            if error.code == 204:
+                return None
+            detail = error.read().decode(errors="replace")[:500]
+            raise RuntimeError(f"NEXUS returned HTTP {error.code}: {detail}") from error
+
+    def _validate_configuration(self):
+        parsed = urlparse(self.url)
+        local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        if parsed.scheme != "https" and not (parsed.scheme == "http" and local):
+            raise ValueError("NEXUS_URL must use HTTPS, except for loopback development")
+        if not self.node_id or not self.token:
+            raise ValueError("NEXUS_RUNNER_ID and NEXUS_RUNNER_TOKEN are required")
+        if not self.root.is_dir():
+            raise ValueError("NEXUS_RUNNER_ROOT must be an existing directory")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--once", action="store_true", help="Poll once and exit")
+    parser.add_argument("--interval", type=int, default=10, help="Polling interval in seconds")
+    arguments = parser.parse_args()
+    LocalRunner().run(once=arguments.once, interval=arguments.interval)
+
+
+if __name__ == "__main__":
+    main()

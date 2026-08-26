@@ -922,6 +922,28 @@ textarea:focus {
   font-size: 10px;
 }
 
+.runner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+  margin-top: 32px;
+}
+
+.runner-secret {
+  margin-top: 18px;
+  padding: 20px;
+  border: 1px solid #d9a45d;
+  border-radius: 12px;
+  background: #18140f;
+}
+
+.runner-secret code {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+  color: #f1c985;
+}
+
 @media (max-width: 1200px) {
   .automation-form { grid-template-columns: 1fr 1fr; }
 }
@@ -947,4 +969,35 @@ textarea:focus {
   .memory-form {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+@media (max-width: 720px) {
+  .app { flex-direction: column; }
+  .sidebar {
+    width: 100%;
+    min-height: auto;
+    padding: 16px;
+    border-right: 0;
+    border-bottom: 1px solid #202631;
+  }
+  .sidebar nav {
+    margin-top: 16px;
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+  }
+  .sidebar nav::-webkit-scrollbar { display: none; }
+  .sidebar nav button { flex: 0 0 auto; }
+  .conversation-list { display: none; }
+  .sidebar-status { margin-top: 10px; }
+  .new-chat { margin-top: 14px; }
+  .main { width: 100%; padding: 20px 14px; }
+  .header { gap: 14px; }
+  .header h2 { font-size: 26px; }
+  .metrics { grid-template-columns: 1fr 1fr; }
+  .input-area { flex-wrap: wrap; }
+  .input-area textarea { flex-basis: 100%; }
+  .audit-list > div { grid-template-columns: 1fr; gap: 5px; }
+  .automation-form { grid-template-columns: 1fr; }
 }

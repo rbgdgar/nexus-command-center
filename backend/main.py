@@ -68,10 +68,11 @@ from backend.app.voice.providers import (
 from backend.app.automation.scheduler import JOB_TYPES, TaskScheduler
 from backend.app.core.logging import log_event
 from backend.app.database import DatabaseIntegrityError, database_connection
+from backend.app.runner.service import RUNNER_TOOLS, runner_service
 
 
 settings = get_settings()
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -96,6 +97,7 @@ initialize_project_knowledge()
 initialize_safety()
 media_service = MediaService(settings)
 media_service.initialize()
+runner_service.initialize()
 
 try:
     mcp_adapter.load_json(settings.mcp_servers)
@@ -111,7 +113,15 @@ stt_provider = (
 
 @app.middleware("http")
 async def require_api_access(request: Request, call_next):
-    protected = request.url.path.startswith("/api/") and request.url.path != "/api/config"
+    runner_worker = (
+        request.url.path.startswith("/api/runner/nodes/")
+        and request.url.path.rsplit("/", 1)[-1] in {"poll", "result", "heartbeat"}
+    )
+    protected = (
+        request.url.path.startswith("/api/")
+        and request.url.path != "/api/config"
+        and not runner_worker
+    )
     if protected and settings.access_token:
         authorization = request.headers.get("authorization", "")
         scheme, _, supplied_token = authorization.partition(" ")
@@ -234,6 +244,27 @@ class SpecialistRunRequest(BaseModel):
     message: str
     provider: Optional[str] = None
     model: Optional[str] = None
+
+
+class RunnerPairRequest(BaseModel):
+    name: str
+    capabilities: list[str] = []
+
+
+class RunnerJobRequest(BaseModel):
+    node_id: str
+    tool: str
+    arguments: dict = {}
+
+
+class RunnerToggleRequest(BaseModel):
+    active: bool
+
+
+class RunnerResultRequest(BaseModel):
+    job_id: str
+    succeeded: bool
+    result: object
 
 
 @app.get("/")
@@ -528,6 +559,7 @@ async def decide_approval(approval_id: str, request: ApprovalDecision):
     result = approval_manager.resolve(approval_id, request.approved)
     if not result:
         raise HTTPException(status_code=404, detail="Pending approval not found")
+    runner_service.apply_approval_result(approval_id, result["state"])
     return result
 
 
@@ -626,6 +658,86 @@ async def run_specialist(agent_slug: str, request: SpecialistRunRequest):
     }
 
 
+@app.get("/api/runner")
+async def runner_status():
+    return {
+        "nodes": runner_service.list_nodes(),
+        "jobs": runner_service.list_jobs(),
+        "tools": [{"name": name, **item} for name, item in RUNNER_TOOLS.items()],
+        "transport": "outbound-polling",
+    }
+
+
+@app.post("/api/runner/nodes", status_code=201)
+async def pair_runner(request: RunnerPairRequest):
+    try:
+        return runner_service.pair(request.name, request.capabilities or None)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.patch("/api/runner/nodes/{node_id}")
+async def update_runner(node_id: str, request: RunnerToggleRequest):
+    if request.active:
+        raise HTTPException(status_code=400, detail="Disabled runners must be paired again")
+    try:
+        return runner_service.disable(node_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.post("/api/runner/jobs", status_code=201)
+async def create_runner_job(request: RunnerJobRequest):
+    try:
+        job = runner_service.create_job(request.node_id, request.tool, request.arguments)
+        if job["risk_level"] == "SAFE_WRITE":
+            approval = approval_manager.execute_or_request(
+                "queue_runner_job", {"job_id": job["id"]}
+            )
+            runner_service.set_approval(job["id"], approval["approval_id"])
+            job = runner_service.get_job(job["id"]) or job
+            job["approval"] = approval
+        return job
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+def _runner_bearer(request: Request) -> str:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(status_code=401, detail="Runner bearer token required")
+    return token
+
+
+@app.post("/api/runner/nodes/{node_id}/poll")
+async def poll_runner(node_id: str, request: Request):
+    try:
+        job = runner_service.poll(node_id, _runner_bearer(request))
+    except PermissionError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+    return job or Response(status_code=204)
+
+
+@app.post("/api/runner/nodes/{node_id}/result")
+async def complete_runner_job(node_id: str, request: Request, result: RunnerResultRequest):
+    try:
+        return runner_service.complete(
+            node_id, _runner_bearer(request), result.job_id, result.succeeded, result.result
+        )
+    except PermissionError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.post("/api/runner/nodes/{node_id}/heartbeat")
+async def heartbeat_runner(node_id: str, request: Request):
+    try:
+        return runner_service.heartbeat(node_id, _runner_bearer(request))
+    except PermissionError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+
+
 @app.get("/api/voice/status")
 async def voice_status():
     return voice_service.status()
@@ -701,6 +813,8 @@ async def notifications():
     return {"notifications": task_scheduler.history(limit=20)}
 
 
-assets_path = Path(settings.frontend_dist_path) / "assets"
+frontend_path = Path(settings.frontend_dist_path)
+assets_path = frontend_path / "assets"
 if settings.serve_frontend and assets_path.is_dir():
     app.mount("/assets", StaticFiles(directory=assets_path), name="frontend-assets")
+    app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend-public")

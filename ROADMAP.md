@@ -27,7 +27,7 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Capability discovery, health checks, and specialist-agent readiness reporting.
 - Remote tools remain subject to the NEXUS approval and destructive-action policy.
 
-## V2.1 - Real-world client
+## V2.1 - Real-world client (completed)
 
 - Installable PWA, resilient reconnect behavior, and mobile interaction.
 - Secure outbound-only local runner contract for approved machine operations.
