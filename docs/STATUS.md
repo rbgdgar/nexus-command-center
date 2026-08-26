@@ -1,0 +1,55 @@
+# NEXUS project status
+
+Last recorded: 2026-08-27
+
+## Current release
+
+NEXUS is at V2.1.0 on `main` and deployed to Render:
+
+- Live URL: https://nexus-command-center-r3h8.onrender.com/
+- Repository: https://github.com/rbgdgar/nexus-command-center
+- Implementation baseline: `be9c3b0 fix: normalize MCP schemas for Gemini`
+- Latest GitHub validation: successful run 33003893635
+- Local validation: 49 tests, backend compile/import, frontend lint/build all passed
+
+## Delivered milestones
+
+- V1.7: CI, readiness, request tracing, security headers, deployment operations.
+- V1.8: free-first multi-model gateway (Gemini, OpenRouter, Groq, Ollama) with
+  paid OpenAI GPT-5.6 models explicitly disabled by default.
+- V1.9: image understanding, protected media assets, image/video provider
+  adapters, Media Studio UI, upload/output limits.
+- V2.0: Streamable HTTP MCP discovery/calls, HTTPS and environment-secret
+  validation, allowlists, safety registration, bounded specialist runs.
+- V2.1: installable PWA shell, mobile layout, reconnect state, outbound-only
+  local runner with fixed tools and approval-gated create-only file writes.
+
+## Live verification evidence
+
+- Render `/api/config`: version `2.1.0`.
+- Render `/ready`: `ready`.
+- Gemini chat: returned `NEXUS V2.1 AGENT ONLINE`.
+- Gemini image understanding: returned a correct description of the repository
+  hero image.
+- OpenAI Docs MCP: five tools discovered and `search_openai_docs` executed.
+- All five specialist agents report `ready`.
+- PWA manifest, icon, and service worker return HTTP 200.
+
+## Optional configuration still pending
+
+- `NEXUS_OPENROUTER_API_KEY` and `NEXUS_GROQ_API_KEY` are not configured.
+- `NEXUS_POLLINATIONS_API_KEY` is not configured, so image/video generation is
+  present but disabled until a provider key with available credits is supplied.
+- `NEXUS_GITHUB_TOKEN` is not configured for the optional hosted GitHub MCP;
+  the existing read-only GitHub integration remains separate.
+- OpenAI media/models remain paid-gated by `NEXUS_ALLOW_PAID_MODELS=false`.
+
+## Resume checklist for the next Codex run
+
+1. Read this file, `ROADMAP.md`, `AGENTS.md`, and `git status` before editing.
+2. Treat `be9c3b0` as the current baseline; do not redo V1.7-V2.1.
+3. Preserve one milestone per commit and run the required validation gate.
+4. If enabling providers, add secrets only through Render/GitHub secret managers;
+   never commit `.env`, deployment files, tokens, or API keys.
+5. Rotate the Gemini key previously pasted into chat before further production
+   use, then update the Render secret.
