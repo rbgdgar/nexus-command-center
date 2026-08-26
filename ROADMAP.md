@@ -21,7 +21,7 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Pluggable image generation and asynchronous video generation.
 - Safe upload validation, media metadata persistence, and command-center UI.
 
-## V2.0 - Remote MCP and agent runtime
+## V2.0 - Remote MCP and agent runtime (completed)
 
 - Streamable HTTP MCP connections with authentication references and allowlists.
 - Capability discovery, health checks, and specialist-agent readiness reporting.

@@ -1,4 +1,5 @@
 import base64
+import asyncio
 import re
 import secrets
 import time
@@ -56,7 +57,7 @@ from backend.app.media.service import MediaService
 from backend.app.integrations.github import GitHubProvider
 from backend.app.integrations.mcp import mcp_adapter
 from backend.app.integrations.infrastructure import infrastructure_status
-from backend.app.agents.specialists import list_specialist_agents
+from backend.app.agents.specialists import get_specialist, list_specialist_agents
 from backend.app.voice.providers import (
     DisabledSpeechToText,
     DisabledTextToSpeech,
@@ -70,7 +71,7 @@ from backend.app.database import DatabaseIntegrityError, database_connection
 
 
 settings = get_settings()
-APP_VERSION = "1.9.0"
+APP_VERSION = "2.0.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -223,6 +224,16 @@ class VideoGenerationRequest(BaseModel):
     model: str = "wan-fast"
     duration: int = 4
     aspect_ratio: str = "16:9"
+
+
+class MCPToolRequest(BaseModel):
+    arguments: dict = {}
+
+
+class SpecialistRunRequest(BaseModel):
+    message: str
+    provider: Optional[str] = None
+    model: Optional[str] = None
 
 
 @app.get("/")
@@ -533,6 +544,31 @@ async def integrations():
     }
 
 
+@app.post("/api/integrations/mcp/{server_name}/refresh")
+async def refresh_mcp(server_name: str):
+    try:
+        return await asyncio.to_thread(mcp_adapter.refresh, server_name, tool_registry)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (httpx.HTTPError, RuntimeError) as error:
+        log_event("integration_failure", integration=f"mcp:{server_name}", error=str(error))
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+@app.post("/api/integrations/mcp/{server_name}/tools/{tool_name}")
+async def call_mcp_tool(server_name: str, tool_name: str, request: MCPToolRequest):
+    nexus_name = mcp_adapter.nexus_tool_name(server_name, tool_name)
+    definition = tool_registry.get(nexus_name)
+    if not definition:
+        raise HTTPException(status_code=404, detail="Refresh this MCP connector before calling its tools")
+    try:
+        return await asyncio.to_thread(
+            approval_manager.execute_or_request, nexus_name, request.arguments
+        )
+    except (ValueError, httpx.HTTPError, RuntimeError) as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+
 @app.get("/api/integrations/github/{resource}")
 async def github_resource(resource: str, repository: Optional[str] = None):
     repo = repository or settings.github_repository
@@ -565,6 +601,31 @@ async def agents():
     }
 
 
+@app.post("/api/agents/{agent_slug}/run")
+async def run_specialist(agent_slug: str, request: SpecialistRunRequest):
+    specialist = get_specialist(agent_slug)
+    if not specialist:
+        raise HTTPException(status_code=404, detail="Specialist agent not found")
+    if not request.message.strip() or len(request.message) > 12000:
+        raise HTTPException(status_code=400, detail="Agent message must be 1-12000 characters")
+    try:
+        model_client = model_registry.routed(request.provider, request.model)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    response = await NexusAgent(model_client=model_client).run(
+        request.message,
+        relevant_memories=search_memory(request.message, limit=5),
+        specialist_instruction=specialist.instruction,
+    )
+    return {
+        "agent": specialist.name,
+        "status": "completed",
+        "response": response,
+        "provider": getattr(model_client, "active_provider", model_client.provider_name),
+        "model": getattr(model_client, "active_model", model_client.model),
+    }
+
+
 @app.get("/api/voice/status")
 async def voice_status():
     return voice_service.status()
@@ -586,6 +647,12 @@ async def transcribe_voice(audio: UploadFile):
 
 @app.on_event("startup")
 async def start_automation_scheduler():
+    for server in mcp_adapter.status():
+        if server["enabled"] and server["auth_configured"]:
+            try:
+                await asyncio.to_thread(mcp_adapter.refresh, server["name"], tool_registry)
+            except Exception as error:
+                log_event("integration_failure", integration=f"mcp:{server['name']}", error=str(error))
     if settings.automation_enabled:
         await task_scheduler.start()
 

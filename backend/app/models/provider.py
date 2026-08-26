@@ -35,6 +35,13 @@ def tool_declarations(tools: list[object]) -> list[dict[str, Any]]:
 
 
 def _tool_declaration(tool: object) -> dict[str, Any]:
+    custom_schema = getattr(tool, "__nexus_tool_schema__", None)
+    if custom_schema:
+        return {
+            "name": getattr(tool, "__name__", tool.__class__.__name__),
+            "description": inspect.getdoc(tool) or "NEXUS tool",
+            "parameters": _normalize_schema(custom_schema),
+        }
     signature = inspect.signature(tool)
     try:
         type_hints = get_type_hints(tool)
@@ -60,6 +67,17 @@ def _tool_declaration(tool: object) -> dict[str, Any]:
         "description": inspect.getdoc(tool) or "NEXUS tool",
         "parameters": parameters,
     }
+
+
+def _normalize_schema(schema: Any) -> Any:
+    if isinstance(schema, list):
+        return [_normalize_schema(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    normalized = {key: _normalize_schema(value) for key, value in schema.items()}
+    if isinstance(normalized.get("type"), str):
+        normalized["type"] = normalized["type"].upper()
+    return normalized
 
 
 def _annotation_schema(annotation: object) -> dict[str, Any]:

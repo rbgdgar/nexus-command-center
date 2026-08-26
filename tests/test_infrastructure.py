@@ -37,6 +37,7 @@ class InfrastructureTests(unittest.TestCase):
         agents = list_specialist_agents()
         self.assertEqual(len(agents), 5)
         self.assertTrue(all(agent["orchestrator"] == "NEXUS" for agent in agents))
+        self.assertTrue(all(agent["status"] == "ready" for agent in agents))
 
 
 if __name__ == "__main__":

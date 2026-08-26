@@ -90,6 +90,14 @@ OpenAI image and video generation remains disabled unless paid models are
 explicitly enabled. See [`docs/MEDIA.md`](docs/MEDIA.md) for provider and storage
 details.
 
+## Remote MCP and specialists
+
+Version 2.0 connects to allow-listed Streamable HTTP MCP servers and makes
+discovered tools available to NEXUS and its bounded specialist runs. The public
+OpenAI documentation MCP is configured by default. The official GitHub remote
+MCP can be enabled with a fine-grained token stored in `NEXUS_GITHUB_TOKEN`.
+Configuration and safety rules are documented in [`docs/MCP.md`](docs/MCP.md).
+
 For an internet deployment, also set a high-entropy `NEXUS_ACCESS_TOKEN`. The
 browser keeps this token in session storage and sends it only as an HTTPS bearer
 token. Local development remains open when this setting is empty.

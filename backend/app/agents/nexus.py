@@ -49,6 +49,7 @@ from backend.app.integrations.infrastructure import (
 )
 from backend.app.core.logging import log_event
 from backend.app.models.catalog import ModelRegistry
+from backend.app.integrations.mcp import mcp_adapter
 
 
 SYSTEM_PROMPT = """
@@ -138,6 +139,7 @@ class NexusAgent:
             check_terraform_format, plan_terraform, apply_terraform,
             destroy_terraform,
         ]
+        self.tools.extend(mcp_adapter.tool_functions())
 
         self.available_functions = {
             # System
@@ -178,6 +180,7 @@ class NexusAgent:
         message: str,
         history: list[dict] | None = None,
         relevant_memories: list[dict] | None = None,
+        specialist_instruction: str | None = None,
     ) -> str:
         log_event("agent_request", history_count=len(history or []), memory_count=len(relevant_memories or []))
         messages = [
@@ -186,6 +189,12 @@ class NexusAgent:
                 "content": SYSTEM_PROMPT,
             }
         ]
+
+        if specialist_instruction:
+            messages.append({
+                "role": "system",
+                "content": f"Specialist assignment for this bounded run: {specialist_instruction}",
+            })
 
         if relevant_memories:
             memory_context = "\n".join(

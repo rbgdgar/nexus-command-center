@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     database_path: Path = Path("data/nexus.db")
     database_url: str | None = None
     project_root: Path = Path(".")
-    mcp_servers: str = "[]"
+    mcp_servers: str = '[{"name":"openai-docs","transport":"streamable_http","endpoint":"https://developers.openai.com/mcp","read_only":true,"allowed_tools":["search_openai_docs","list_openai_docs","fetch_openai_doc","list_api_endpoints","get_openapi_spec"]}]'
     github_token: str | None = None
     github_repository: str | None = None
     voice_stt_provider: str = "browser"

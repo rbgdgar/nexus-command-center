@@ -146,8 +146,23 @@ function App() {
     setIntegrations(await requestJson("/api/integrations"));
   }
 
+  async function refreshMcp(name) {
+    await runPageLoad(`Refreshing ${name} MCP`, async () => {
+      await requestJson(`/api/integrations/mcp/${encodeURIComponent(name)}/refresh`, { method: "POST" });
+      await loadIntegrations();
+    });
+  }
+
   async function loadAgents() {
     setAgentStatus(await requestJson("/api/agents"));
+  }
+
+  async function runSpecialist(slug, message) {
+    const [provider, ...modelParts] = selectedModel.split(":");
+    return requestJson(`/api/agents/${encodeURIComponent(slug)}/run`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, provider: provider || undefined, model: modelParts.join(":") || undefined }),
+    });
   }
 
   async function loadModels() {
@@ -572,9 +587,9 @@ function App() {
         ) : activePage === "activity" ? (
           <ActivityPage approvals={approvals} audit={audit} onDecide={decideApproval} />
         ) : activePage === "integrations" ? (
-          <IntegrationsPage integrations={integrations} />
+          <IntegrationsPage integrations={integrations} onRefreshMcp={refreshMcp} />
         ) : activePage === "agents" ? (
-          <AgentsPage status={agentStatus} />
+          <AgentsPage status={agentStatus} onRun={runSpecialist} onError={showError} />
         ) : activePage === "voice" ? (
           <VoiceSettings playback={voicePlayback} setPlayback={setVoicePlayback} />
         ) : activePage === "automations" ? (
@@ -869,25 +884,41 @@ function ActivityPage({ approvals, audit, onDecide }) {
   );
 }
 
-function IntegrationsPage({ integrations }) {
+function IntegrationsPage({ integrations, onRefreshMcp }) {
   return (
     <>
       <header className="header"><div><p className="eyebrow">PROVIDER ADAPTERS</p><h2>Integrations</h2><p className="description">Read-only external context configured through environment variables.</p></div></header>
       <section className="integration-grid">
         <article className="integration-card"><strong>GitHub</strong><span>{integrations.github?.configured ? "Configured" : "Not configured"}</span><p>{integrations.github?.repository || "Set NEXUS_GITHUB_REPOSITORY"}</p><code>{integrations.github?.authenticated ? "Authenticated read-only" : "Public read-only"}</code></article>
-        {(integrations.mcp || []).map((server) => <article className="integration-card" key={server.name}><strong>{server.name}</strong><span>{server.status}</span><p>{server.transport}</p><code>{server.endpoint}</code></article>)}
+        {(integrations.mcp || []).map((server) => <article className="integration-card" key={server.name}><strong>{server.name}</strong><span>{server.status}</span><p>{server.transport} · {server.read_only ? "read-only" : "approval-gated writes"}</p><code>{server.endpoint}</code><p>{server.tool_count} allowed tools discovered{server.last_error ? ` · ${server.last_error}` : ""}</p><button className="page-action" onClick={() => onRefreshMcp(server.name)} disabled={!server.enabled || !server.auth_configured}>Discover tools</button></article>)}
         {(integrations.mcp || []).length === 0 && <article className="integration-card"><strong>MCP</strong><span>Not configured</span><p>Register servers with NEXUS_MCP_SERVERS.</p></article>}
       </section>
     </>
   );
 }
 
-function AgentsPage({ status }) {
+function AgentsPage({ status, onRun, onError }) {
+  const [tasks, setTasks] = useState({});
+  const [results, setResults] = useState({});
+  const [running, setRunning] = useState("");
+
+  async function submit(agent) {
+    const message = tasks[agent.slug]?.trim();
+    if (!message) return;
+    setRunning(agent.slug);
+    try {
+      const result = await onRun(agent.slug, message);
+      setResults((current) => ({ ...current, [agent.slug]: result }));
+    } catch (error) {
+      onError(`${agent.name} failed`, error);
+    } finally { setRunning(""); }
+  }
+
   return (
     <>
       <header className="header"><div><p className="eyebrow">NEXUS ORCHESTRATION</p><h2>Specialist Agents</h2><p className="description">Bounded specialists selected by NEXUS for focused tasks.</p></div></header>
       <section className="agent-grid">
-        {(status.agents || []).map((agent) => <article className="agent-card" key={agent.name}><strong>{agent.name}</strong><span>{agent.orchestrator} controlled</span><p>{agent.description}</p><div>{agent.capabilities.join(" · ")}</div></article>)}
+        {(status.agents || []).map((agent) => <article className="agent-card" key={agent.name}><strong>{agent.name}</strong><span>{agent.status} · {agent.orchestrator} controlled</span><p>{agent.description}</p><div>{agent.capabilities.join(" · ")}</div><textarea value={tasks[agent.slug] || ""} onChange={(event) => setTasks({ ...tasks, [agent.slug]: event.target.value })} placeholder={`Give ${agent.name} a bounded task`} /><button onClick={() => void submit(agent)} disabled={running === agent.slug}>{running === agent.slug ? "Running..." : "Run agent"}</button>{results[agent.slug] && <pre>{results[agent.slug].response}\n\n{results[agent.slug].provider} · {results[agent.slug].model}</pre>}</article>)}
       </section>
       <h3 className="section-title">Infrastructure adapters</h3>
       <section className="infra-grid">

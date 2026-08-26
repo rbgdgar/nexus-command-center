@@ -31,3 +31,5 @@ services:
         value: true
       - key: NEXUS_AUTOMATION_ENABLED
         value: true
+      - key: NEXUS_MCP_SERVERS
+        value: '[{"name":"openai-docs","transport":"streamable_http","endpoint":"https://developers.openai.com/mcp","read_only":true,"allowed_tools":["search_openai_docs","list_openai_docs","fetch_openai_doc","list_api_endpoints","get_openapi_spec"]}]'

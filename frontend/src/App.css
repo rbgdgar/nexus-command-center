@@ -716,6 +716,32 @@ textarea:focus {
   font-size: 12px;
 }
 
+.agent-card textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 78px;
+  margin-top: 14px;
+  padding: 10px;
+  resize: vertical;
+  background: #0a0e13;
+  color: #e8edf4;
+  border: 1px solid #272f3c;
+  border-radius: 8px;
+}
+
+.agent-card button {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid #394455;
+  border-radius: 8px;
+}
+
+.agent-card pre {
+  white-space: pre-wrap;
+  color: #cdd4de;
+  font: inherit;
+}
+
 .infra-grid code {
   display: block;
   margin-top: 12px;
