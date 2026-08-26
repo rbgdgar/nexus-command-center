@@ -5,6 +5,15 @@ SQLite/PostgreSQL, Ollama, and Gemini. Version 1.6 includes persistent conversat
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
+## Live deployment
+
+NEXUS Command Center is running at
+[nexus-command-center-r3h8.onrender.com](https://nexus-command-center-r3h8.onrender.com/).
+The protected application uses Gemini for online inference and Neon PostgreSQL
+for persistent data. Its public health endpoint is available at
+[`/health`](https://nexus-command-center-r3h8.onrender.com/health); application
+APIs require the configured NEXUS bearer token.
+
 ## Prerequisites
 
 - Python 3.12+
