@@ -21,10 +21,22 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "1.6.0", "status": "online"
+            "name": "NEXUS", "version": "1.7.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
+
+    async def test_readiness_and_security_headers(self):
+        response = await self.client.get(
+            "/ready", headers={"X-Request-ID": "nexus-test-request"}
+        )
+
+        self.assertIn(response.status_code, (200, 503))
+        self.assertEqual(response.headers["x-request-id"], "nexus-test-request")
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(response.headers["x-frame-options"], "DENY")
+        self.assertIn("database", response.json()["checks"])
+        self.assertIn("model", response.json()["checks"])
 
     async def test_api_access_token_protects_private_routes(self):
         original = settings.access_token

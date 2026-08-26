@@ -1,0 +1,34 @@
+# NEXUS roadmap
+
+Milestones are delivered sequentially. Each version receives the complete validation
+gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continues.
+
+## V1.7 - Production foundation
+
+- Continuous integration for backend and frontend validation.
+- Dependency readiness, request tracing, security headers, and deployment smoke tests.
+- Operational procedures for secrets, deployment, rollback, and diagnostics.
+
+## V1.8 - Secure multi-model gateway
+
+- Capability-based model catalog and per-request model selection.
+- Gemini, Ollama, OpenAI, and configurable OpenAI-compatible endpoints.
+- Free-first routing, explicit cost labels, fallback policy, and provider health.
+
+## V1.9 - Multimodal media
+
+- Image inputs for model-based understanding and extraction.
+- Pluggable image generation and asynchronous video generation.
+- Safe upload validation, media metadata persistence, and command-center UI.
+
+## V2.0 - Remote MCP and agent runtime
+
+- Streamable HTTP MCP connections with authentication references and allowlists.
+- Capability discovery, health checks, and specialist-agent readiness reporting.
+- Remote tools remain subject to the NEXUS approval and destructive-action policy.
+
+## V2.1 - Real-world client
+
+- Installable PWA, resilient reconnect behavior, and mobile interaction.
+- Secure outbound-only local runner contract for approved machine operations.
+- End-to-end deployment checks and recovery documentation.

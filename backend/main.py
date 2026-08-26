@@ -1,4 +1,7 @@
+import re
 import secrets
+import time
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -60,15 +63,17 @@ from backend.app.voice.providers import (
 )
 from backend.app.automation.scheduler import JOB_TYPES, TaskScheduler
 from backend.app.core.logging import log_event
-from backend.app.database import DatabaseIntegrityError
+from backend.app.database import DatabaseIntegrityError, database_connection
 
 
 settings = get_settings()
+APP_VERSION = "1.7.0"
+REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
     title="NEXUS AI OS",
     description="Personal agentic AI operating layer",
-    version="1.6.0",
+    version=APP_VERSION,
 )
 
 
@@ -116,6 +121,40 @@ async def require_api_access(request: Request, call_next):
                 headers={"WWW-Authenticate": "Bearer"},
             )
     return await call_next(request)
+
+
+@app.middleware("http")
+async def observe_and_harden_requests(request: Request, call_next):
+    supplied_request_id = request.headers.get("x-request-id", "")
+    request_id = (
+        supplied_request_id
+        if REQUEST_ID_PATTERN.fullmatch(supplied_request_id)
+        else uuid.uuid4().hex
+    )
+    request.state.request_id = request_id
+    started = time.perf_counter()
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
+        "style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"
+    )
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    log_event(
+        "http_request",
+        request_id=request_id,
+        method=request.method,
+        path=request.url.path,
+        status_code=response.status_code,
+        duration_ms=round((time.perf_counter() - started) * 1000, 2),
+    )
+    return response
+
+
 voice_service = VoiceService(
     stt_provider, DisabledTextToSpeech(), DisabledWakeWord()
 )
@@ -170,7 +209,7 @@ async def root():
         return FileResponse(index_path)
     return {
         "name": "NEXUS",
-        "version": "1.6.0",
+        "version": APP_VERSION,
         "status": "online",
     }
 
@@ -191,6 +230,32 @@ async def health():
         "agent": "online",
         "memory": "online",
     }
+
+
+@app.get("/ready")
+async def readiness():
+    checks = {
+        "database": {"ready": False},
+        "model": {"ready": False, "provider": settings.model_provider},
+    }
+    try:
+        with database_connection() as connection:
+            connection.execute("SELECT 1")
+        checks["database"] = {"ready": True}
+    except Exception as error:
+        log_event("readiness_failure", dependency="database", error=str(error))
+
+    provider = settings.model_provider.strip().lower()
+    if provider == "gemini":
+        checks["model"]["ready"] = bool(settings.gemini_api_key)
+    elif provider == "ollama":
+        checks["model"]["ready"] = bool(settings.ollama_url)
+
+    ready = all(check["ready"] for check in checks.values())
+    return JSONResponse(
+        status_code=200 if ready else 503,
+        content={"status": "ready" if ready else "not_ready", "checks": checks},
+    )
 
 
 @app.get("/api/system")

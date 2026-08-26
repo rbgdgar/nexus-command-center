@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, and Gemini. Version 1.6 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, and Gemini. Version 1.7 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -13,6 +13,9 @@ The protected application uses Gemini for online inference and Neon PostgreSQL
 for persistent data. Its public health endpoint is available at
 [`/health`](https://nexus-command-center-r3h8.onrender.com/health); application
 APIs require the configured NEXUS bearer token.
+
+The delivery sequence is documented in [`ROADMAP.md`](ROADMAP.md), and production
+procedures are maintained in [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
 
 ## Prerequisites
 
