@@ -1,9 +1,13 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.1 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.2 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
+
+The V2.2 Operations Matrix reports which providers and services are ready,
+policy-blocked, or awaiting configuration instead of presenting every catalog
+entry as immediately usable.
 
 ## Live deployment
 
@@ -82,6 +86,11 @@ Ollama remains the no-API-cost local option. Current OpenAI models are listed bu
 cannot run unless `NEXUS_ALLOW_PAID_MODELS=true` is explicitly configured.
 Provider setup, cost policy, and current source references are documented in
 [`docs/MODELS.md`](docs/MODELS.md).
+
+For local inference, `qwen3:4b` remains the practical default on ordinary PCs.
+Qwen3.8 27B can be installed with `ollama pull qwen3.8:27b`, but its 18 GB model
+artifact requires substantially more runtime memory than a 16 GB machine can
+provide reliably. Run `python scripts/check_local_readiness.py` before selecting it.
 
 ## Multimodal media
 

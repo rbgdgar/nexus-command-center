@@ -3,7 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from backend.app.database import DatabaseConnection, database_connection
+from backend.app.database import (
+    DatabaseConnection,
+    backup_sqlite_database,
+    database_connection,
+)
 
 
 class _FakeConnection:
@@ -38,3 +42,27 @@ class DatabaseCompatibilityTests(unittest.TestCase):
         connection.execute("SELECT * FROM items WHERE name = ?", ("NEXUS",))
         self.assertIn("BIGSERIAL PRIMARY KEY", raw.calls[0][0])
         self.assertIn("name = %s", raw.calls[1][0])
+
+    def test_sqlite_backup_is_create_only_and_recoverable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.db"
+            backup = Path(directory) / "recovery" / "backup.db"
+            connection = sqlite3.connect(source)
+            try:
+                connection.execute("CREATE TABLE evidence (value TEXT NOT NULL)")
+                connection.execute("INSERT INTO evidence VALUES ('recovered')")
+                connection.commit()
+            finally:
+                connection.close()
+            result = backup_sqlite_database(source, backup)
+            self.assertEqual(result["status"], "verified")
+            connection = sqlite3.connect(backup)
+            try:
+                self.assertEqual(
+                    connection.execute("SELECT value FROM evidence").fetchone()[0],
+                    "recovered",
+                )
+            finally:
+                connection.close()
+            with self.assertRaises(FileExistsError):
+                backup_sqlite_database(source, backup)

@@ -54,6 +54,7 @@ function App() {
   const [audit, setAudit] = useState([]);
   const [integrations, setIntegrations] = useState({ mcp: [], github: {} });
   const [modelCatalog, setModelCatalog] = useState({ models: [] });
+  const [operations, setOperations] = useState({ services: [], models: [], state: "attention" });
   const [selectedModel, setSelectedModel] = useState("");
   const [mediaProviders, setMediaProviders] = useState([]);
   const [mediaJobs, setMediaJobs] = useState([]);
@@ -174,6 +175,10 @@ function App() {
     setSelectedModel((current) => current || `${catalog.default_provider}:${catalog.default_model}`);
   }
 
+  async function loadOperations() {
+    setOperations(await requestJson("/api/operations"));
+  }
+
   async function loadMedia() {
     const [providersData, jobsData] = await Promise.all([
       requestJson("/api/media/providers"),
@@ -258,7 +263,7 @@ function App() {
     setAppError("");
     const results = await Promise.allSettled([
       loadSystem(), loadConversations(), loadMemories(), loadProjects(),
-      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(), loadModels(), loadMedia(), loadRunner(),
+      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(), loadModels(), loadMedia(), loadRunner(), loadOperations(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length) {
@@ -610,6 +615,10 @@ function App() {
             className={activePage === "runner" ? "active" : ""}
             onClick={() => openPage("runner", loadRunner)}
           >Local Runner</button>
+          <button
+            className={activePage === "operations" ? "active" : ""}
+            onClick={() => openPage("operations", loadOperations)}
+          >Operations</button>
         </nav>
 
         <div className="sidebar-status">
@@ -661,19 +670,28 @@ function App() {
           <MediaPage providers={mediaProviders} jobs={mediaJobs} models={modelCatalog.models || []} onRefresh={loadMedia} onError={showError} />
         ) : activePage === "runner" ? (
           <RunnerPage data={runnerData} pairing={runnerPairing} onPair={pairRunner} onCreateJob={createRunnerJob} onDisable={disableRunner} onRefresh={loadRunner} />
+        ) : activePage === "operations" ? (
+          <OperationsPage data={operations} onRefresh={loadOperations} />
         ) : (
           <>
-        <header className="header">
+        <header className="header command-header">
           <div>
             <p className="eyebrow">
-              LOCAL INTELLIGENCE
+              V2.2 OPERATIONS MATRIX
             </p>
 
-            <h2>Command Center</h2>
+            <h2>NEXUS Command Center</h2>
 
             <p className="description">
-              Persistent local AI with system awareness.
+              Local-first intelligence. Connected services. Human authority.
             </p>
+          </div>
+
+          <div className="vision-core" aria-label="NEXUS intelligence core">
+            <span className="core-orbit orbit-one" />
+            <span className="core-orbit orbit-two" />
+            <span className="core-eye">N</span>
+            <small>{operations.state === "operational" ? "SYNCHRONIZED" : "MONITORING"}</small>
           </div>
 
           <div className="runtime">
@@ -1133,6 +1151,26 @@ function ProviderFields({ providers, kind }) {
   const [selection, setSelection] = useState(first ? `${first.provider}:${first.model}` : "");
   const [provider, ...modelParts] = selection.split(":");
   return <><select value={selection} onChange={(event) => setSelection(event.target.value)} disabled={!options.length}>{!options.length && <option value="">No configured provider</option>}{options.map((item) => <option key={`${item.provider}:${item.model}`} value={`${item.provider}:${item.model}`}>{item.provider} · {item.model} · {item.cost}</option>)}</select><input type="hidden" name="provider" value={provider} /><input type="hidden" name="model" value={modelParts.join(":")} /></>;
+}
+
+function OperationsPage({ data, onRefresh }) {
+  const readyCount = (data.services || []).filter((item) => item.state === "ready").length;
+  return (
+    <>
+      <header className="header operations-header">
+        <div><p className="eyebrow">REAL-WORLD READINESS</p><h2>Operations Matrix</h2><p className="description">Every service reports whether it is ready, blocked by policy, or needs setup.</p></div>
+        <div className={`runtime ${data.state === "operational" ? "matrix-ready" : "matrix-attention"}`}><span className={`status-dot ${data.state === "operational" ? "online" : "warning"}`} />{String(data.state || "attention").toUpperCase()}</div>
+      </header>
+      <section className="ops-summary"><strong>{readyCount}</strong><span>services ready</span><code>{data.approval_policy}</code><button className="page-action" onClick={() => void onRefresh()}>Run readiness scan</button></section>
+      <section className="operations-grid">
+        {(data.services || []).map((service) => <article key={service.name} className={`operation-card ${service.state}`}><div><span className="service-glyph" /><strong>{service.name.replaceAll("-", " ")}</strong><em>{service.state.replaceAll("_", " ")}</em></div><p>{service.detail}</p>{service.setup_url && service.state !== "ready" && <a href={service.setup_url} target="_blank" rel="noreferrer">Open provider setup</a>}</article>)}
+      </section>
+      <h3 className="section-title">Model matrix</h3>
+      <section className="model-matrix">
+        {(data.models || []).map((model) => <article key={model.id}><div><strong>{model.label}</strong><span className={model.state}>{model.state.replaceAll("_", " ")}</span></div><p>{model.provider} · {model.cost_tier} · {model.capabilities.join(" / ")}</p><small>{model.notes}</small>{model.setup_url && model.state !== "ready" && <a href={model.setup_url} target="_blank" rel="noreferrer">Configure</a>}</article>)}
+      </section>
+    </>
+  );
 }
 
 function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }) {

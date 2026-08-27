@@ -6,7 +6,7 @@ deployable command center without giving up local control or safety gates.
 
 ## Where it is now
 
-- **Release:** V2.1.0
+- **Release:** V2.2.0
 - **Repository:** https://github.com/rbgdgar/nexus-command-center
 - **Online service:** https://nexus-command-center-r3h8.onrender.com/
 - **Primary online model:** Gemini free-tier route
@@ -24,6 +24,7 @@ deployable command center without giving up local control or safety gates.
 | V1.9 | Image understanding, image/video adapters, protected media assets, Media Studio | Multimodal workflows |
 | V2.0 | Streamable HTTP MCP, HTTPS/auth/allowlists, tool discovery, specialist agents | Bounded real-world integrations |
 | V2.1 | PWA shell, mobile UX, outbound-only local runner, fixed tools, approval-gated file creation | Usable online and safely connected to a local machine |
+| V2.2 | Operations matrix, recovery tests, Qwen3.8 discovery, cinematic command UI | Honest service state and stronger recovery |
 
 ## Main capabilities
 
@@ -55,4 +56,3 @@ disabled unless `NEXUS_ALLOW_PAID_MODELS=true` is deliberately configured.
 Read `AGENTS.md`, `ROADMAP.md`, this file, and `docs/ARCHITECTURE.md` first.
 Treat V1.7–V2.1 as complete. Start any new feature as its own milestone,
 validate it with the required gate, create one dedicated commit, and push it.
-

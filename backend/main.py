@@ -72,7 +72,7 @@ from backend.app.runner.service import RUNNER_TOOLS, runner_service
 
 
 settings = get_settings()
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -292,6 +292,71 @@ async def public_config():
 @app.get("/api/models")
 async def models():
     return model_registry.public_catalog()
+
+
+@app.get("/api/operations")
+async def operations():
+    services = []
+    try:
+        with database_connection() as connection:
+            connection.execute("SELECT 1")
+            database_state = "ready"
+            database_detail = connection.dialect
+    except Exception as error:
+        database_state = "unavailable"
+        database_detail = error.__class__.__name__
+    services.append({
+        "name": "database", "state": database_state, "detail": database_detail,
+    })
+
+    model_report = model_registry.operational_report()
+    services.extend({
+        "name": f"model:{provider['provider']}",
+        "state": provider["state"],
+        "detail": f"{provider['ready_models']} of {provider['model_count']} models ready",
+        "setup_url": provider["setup_url"],
+    } for provider in model_report["providers"])
+
+    mcp_status = mcp_adapter.status()
+    services.append({
+        "name": "remote-mcp",
+        "state": "ready" if any(
+            item["status"] in {"ready", "online"} for item in mcp_status
+        ) else "setup_required",
+        "detail": f"{sum(item['tool_count'] for item in mcp_status)} tools discovered",
+    })
+    media = media_service.providers()
+    services.append({
+        "name": "media-generation",
+        "state": "ready" if media else "setup_required",
+        "detail": f"{len(media)} providers configured",
+    })
+    nodes = runner_service.list_nodes()
+    services.append({
+        "name": "local-runner",
+        "state": "ready" if any(node["active"] for node in nodes) else "setup_required",
+        "detail": f"{sum(1 for node in nodes if node['active'])} active machines",
+    })
+    asset_names = ("manifest.webmanifest", "service-worker.js", "nexus-icon.svg")
+    asset_roots = (Path(settings.frontend_dist_path), Path("frontend/public"))
+    pwa_ready = any(
+        all((asset_root / name).is_file() for name in asset_names)
+        for asset_root in asset_roots
+    )
+    services.append({
+        "name": "authenticated-pwa", "state": "ready" if pwa_ready else "unavailable",
+        "detail": "offline shell excludes APIs and credentials from cache",
+    })
+    required = [item for item in services if item["name"] in {
+        "database", f"model:{settings.model_provider}", "authenticated-pwa",
+    }]
+    return {
+        "version": APP_VERSION,
+        "state": "operational" if all(item["state"] == "ready" for item in required) else "attention",
+        "services": services,
+        "models": model_report["models"],
+        "approval_policy": "read-only automatic; safe writes approved; destructive blocked",
+    }
 
 
 @app.get("/api/media/providers")

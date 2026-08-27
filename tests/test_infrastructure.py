@@ -1,4 +1,7 @@
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import URLError
 
 from backend.app.agents.specialists import list_specialist_agents
 from backend.app.integrations.infrastructure import (
@@ -7,6 +10,7 @@ from backend.app.integrations.infrastructure import (
     KubernetesAdapter,
     TerraformAdapter,
 )
+from scripts.smoke_deployment import request_json, request_status
 
 
 class FakeRunner:
@@ -38,6 +42,22 @@ class InfrastructureTests(unittest.TestCase):
         self.assertEqual(len(agents), 5)
         self.assertTrue(all(agent["orchestrator"] == "NEXUS" for agent in agents))
         self.assertTrue(all(agent["status"] == "ready" for agent in agents))
+
+    def test_pwa_shell_never_caches_api_or_tokens(self):
+        worker = Path("frontend/public/service-worker.js").read_text(encoding="utf-8")
+        manifest = Path("frontend/public/manifest.webmanifest").read_text(encoding="utf-8")
+        self.assertIn('url.pathname.startsWith("/api/")', worker)
+        self.assertNotIn("nexus_access_token", worker)
+        self.assertIn('\"display\": \"standalone\"', manifest)
+        smoke = Path("scripts/smoke_deployment.py").read_text(encoding="utf-8")
+        self.assertIn('\"/manifest.webmanifest\"', smoke)
+        self.assertIn('\"/api/operations\"', smoke)
+        self.assertNotIn("print(token", smoke)
+
+    @patch("scripts.smoke_deployment.urlopen", side_effect=URLError("dns unavailable"))
+    def test_deployment_smoke_reports_network_failure_without_traceback(self, _urlopen):
+        self.assertEqual(request_json("https://example.invalid", "/health"), (0, {}))
+        self.assertEqual(request_status("https://example.invalid", "/manifest.webmanifest"), 0)
 
 
 if __name__ == "__main__":

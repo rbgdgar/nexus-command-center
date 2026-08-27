@@ -1,6 +1,8 @@
 import os
+import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -68,6 +70,22 @@ class RunnerServiceTests(unittest.TestCase):
         self.assertEqual(self.service.get_job(job["id"])["state"], "approval_pending")
         resolved = manager.resolve(requested["approval_id"], True)
         self.assertEqual(resolved["state"], "executed")
+        self.assertEqual(self.service.get_job(job["id"])["state"], "queued")
+
+    def test_interrupted_job_is_requeued_on_recovery(self):
+        pairing = self.service.pair("Recoverable runner", ["system_info"])
+        job = self.service.create_job(pairing["node"]["id"], "system_info", {})
+        self.service.poll(pairing["node"]["id"], pairing["runner_token"])
+        stale = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        connection = sqlite3.connect(self.service.settings.database_path)
+        try:
+            connection.execute(
+                "UPDATE runner_jobs SET started_at = ? WHERE id = ?", (stale, job["id"])
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        self.assertEqual(self.service.recover_stale_jobs(), 1)
         self.assertEqual(self.service.get_job(job["id"])["state"], "queued")
 
 

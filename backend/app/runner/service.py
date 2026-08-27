@@ -4,7 +4,7 @@ import hashlib
 import json
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from backend.app.core.config import Settings, get_settings
 from backend.app.database import database_connection
@@ -43,6 +43,23 @@ class RunnerService:
                     FOREIGN KEY (node_id) REFERENCES runner_nodes(id)
                 );
             """)
+        self.recover_stale_jobs()
+
+    def recover_stale_jobs(self, max_age_minutes: int = 15) -> int:
+        """Requeue interrupted jobs; their original approval state is preserved."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=max_age_minutes)).isoformat()
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT id FROM runner_jobs
+                   WHERE state = 'running' AND started_at IS NOT NULL AND started_at < ?""",
+                (cutoff,),
+            ).fetchall()
+            for row in rows:
+                connection.execute(
+                    "UPDATE runner_jobs SET state = 'queued', started_at = NULL WHERE id = ?",
+                    (row["id"],),
+                )
+        return len(rows)
 
     def pair(self, name: str, capabilities: list[str] | None = None) -> dict:
         name = name.strip()

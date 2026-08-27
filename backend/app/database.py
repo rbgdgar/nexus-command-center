@@ -48,6 +48,28 @@ class DatabaseConnection:
         self._connection.commit()
 
 
+def backup_sqlite_database(source: str | Path, destination: str | Path) -> dict:
+    """Create and verify a new SQLite backup without overwriting any file."""
+    source_path = Path(source).resolve()
+    destination_path = Path(destination).resolve()
+    if not source_path.is_file():
+        raise ValueError("SQLite source database does not exist")
+    if destination_path.exists():
+        raise FileExistsError("Backup destination already exists")
+    destination_path.parent.mkdir(parents=True, exist_ok=True)
+    source_connection = sqlite3.connect(source_path)
+    backup_connection = sqlite3.connect(destination_path)
+    try:
+        source_connection.backup(backup_connection)
+        result = backup_connection.execute("PRAGMA integrity_check").fetchone()[0]
+    finally:
+        backup_connection.close()
+        source_connection.close()
+    if result != "ok":
+        raise RuntimeError(f"SQLite backup integrity check failed: {result}")
+    return {"status": "verified", "path": str(destination_path)}
+
+
 @contextmanager
 def database_connection(
     database_path: str | Path | None = None,

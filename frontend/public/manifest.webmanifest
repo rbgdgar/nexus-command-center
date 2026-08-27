@@ -1,12 +1,12 @@
 {
   "name": "NEXUS Command Center",
   "short_name": "NEXUS",
-  "description": "Secure personal AI command center",
+  "description": "Secure local-first AI operations command center",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#080b10",
-  "theme_color": "#080b10",
+  "background_color": "#05080d",
+  "theme_color": "#071018",
   "icons": [
     {
       "src": "/nexus-icon.svg",

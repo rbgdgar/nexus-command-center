@@ -194,6 +194,10 @@ class ModelProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(catalog["default_model"], "gemini-3.7-flash")
         paid = next(item for item in catalog["models"] if item["provider"] == "openai")
         self.assertFalse(paid["allowed"])
+        self.assertEqual(paid["state"], "blocked")
+        qwen = next(item for item in catalog["models"] if item["model"] == "qwen3.8:27b")
+        self.assertEqual(qwen["cost_tier"], "local")
+        self.assertIn(qwen["state"], {"ready", "setup_required"})
         with self.assertRaises(ValueError):
             registry.routed("openai", "gpt-5.6-luna")
 

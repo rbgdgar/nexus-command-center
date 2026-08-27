@@ -21,7 +21,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.1.0", "status": "online"
+            "name": "NEXUS", "version": "2.2.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -75,6 +75,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "/api/media/providers": "providers",
             "/api/media/jobs": "jobs",
             "/api/runner": "nodes",
+            "/api/operations": "services",
         }
 
         for path, key in contracts.items():
@@ -82,6 +83,28 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
                 response = await self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertIsInstance(response.json()[key], list)
+
+    async def test_authenticated_operations_contract(self):
+        original = settings.access_token
+        settings.access_token = "operations-token"
+        try:
+            denied = await self.client.get("/api/operations")
+            allowed = await self.client.get(
+                "/api/operations",
+                headers={"Authorization": "Bearer operations-token"},
+            )
+        finally:
+            settings.access_token = original
+
+        self.assertEqual(denied.status_code, 401)
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.json()["version"], "2.2.0")
+        self.assertIn(allowed.json()["state"], {"operational", "attention"})
+        pwa = next(
+            item for item in allowed.json()["services"]
+            if item["name"] == "authenticated-pwa"
+        )
+        self.assertEqual(pwa["state"], "ready")
 
     async def test_validation_errors_are_http_contracts(self):
         invalid_memory = await self.client.get("/api/memories?category=secret")

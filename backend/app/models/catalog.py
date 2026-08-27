@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
+import httpx
+
 from backend.app.core.config import Settings
 from backend.app.models.gemini import GeminiModel
 from backend.app.models.ollama import OllamaModel
@@ -18,13 +20,23 @@ class ModelProfile:
     capabilities: tuple[str, ...]
     configured: bool = False
     allowed: bool = True
+    setup_url: str = ""
+    notes: str = ""
 
     @property
     def id(self) -> str:
         return f"{self.provider}:{self.model}"
 
     def public(self) -> dict:
-        return {"id": self.id, **asdict(self), "capabilities": list(self.capabilities)}
+        state = "ready" if self.configured and self.allowed else (
+            "blocked" if self.configured else "setup_required"
+        )
+        return {
+            "id": self.id,
+            **asdict(self),
+            "capabilities": list(self.capabilities),
+            "state": state,
+        }
 
 
 class ModelRegistry:
@@ -38,24 +50,35 @@ class ModelRegistry:
         openai_ready = bool(self.settings.openai_api_key)
         paid_allowed = self.settings.allow_paid_models
         profiles = [
-            ModelProfile("gemini", "gemini-3.7-flash", "Gemini 3.7 Flash", "free_tier", ("text", "vision", "tools"), gemini_ready),
-            ModelProfile("gemini", "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", "free_tier", ("text", "vision", "tools"), gemini_ready),
-            ModelProfile("gemini", "gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite", "free_tier", ("text", "vision", "tools"), gemini_ready),
-            ModelProfile("openrouter", "openrouter/free", "OpenRouter Free Router", "free", ("text", "vision", "tools"), openrouter_ready),
-            ModelProfile("groq", "openai/gpt-oss-120b", "GPT-OSS 120B on Groq", "free_tier", ("text", "tools"), groq_ready),
-            ModelProfile("groq", "qwen/qwen3.6-27b", "Qwen 3.6 27B on Groq", "free_tier", ("text", "tools"), groq_ready),
-            ModelProfile("openai", "gpt-5.6-sol", "GPT-5.6 Sol", "paid", ("text", "vision", "tools"), openai_ready, paid_allowed),
-            ModelProfile("openai", "gpt-5.6-terra", "GPT-5.6 Terra", "paid", ("text", "vision", "tools"), openai_ready, paid_allowed),
-            ModelProfile("openai", "gpt-5.6-luna", "GPT-5.6 Luna", "paid", ("text", "vision", "tools"), openai_ready, paid_allowed),
+            ModelProfile("gemini", "gemini-3.7-flash", "Gemini 3.7 Flash", "free_tier", ("text", "vision", "tools"), gemini_ready, True, "https://aistudio.google.com/apikey", "Primary production model"),
+            ModelProfile("gemini", "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", "free_tier", ("text", "vision", "tools"), gemini_ready, True, "https://aistudio.google.com/apikey", "High-throughput fallback"),
+            ModelProfile("gemini", "gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite", "free_tier", ("text", "vision", "tools"), gemini_ready, True, "https://aistudio.google.com/apikey", "Low-latency fallback"),
+            ModelProfile("openrouter", "openrouter/free", "OpenRouter Free Router", "free", ("text", "vision", "tools"), openrouter_ready, True, "https://openrouter.ai/settings/keys", "Routes across currently available free models"),
+            ModelProfile("groq", "openai/gpt-oss-120b", "GPT-OSS 120B on Groq", "free_tier", ("text", "tools"), groq_ready, True, "https://console.groq.com/keys", "Hosted free-plan route"),
+            ModelProfile("groq", "qwen/qwen3.6-27b", "Qwen 3.6 27B on Groq", "free_tier", ("text", "tools"), groq_ready, True, "https://console.groq.com/keys", "Hosted Qwen fallback"),
+            ModelProfile("openai", "gpt-5.6-sol", "GPT-5.6 Sol", "paid", ("text", "vision", "tools"), openai_ready, paid_allowed, "https://platform.openai.com/api-keys", "Frontier reasoning and coding"),
+            ModelProfile("openai", "gpt-5.6-terra", "GPT-5.6 Terra", "paid", ("text", "vision", "tools"), openai_ready, paid_allowed, "https://platform.openai.com/api-keys", "Balanced intelligence and cost"),
+            ModelProfile("openai", "gpt-5.6-luna", "GPT-5.6 Luna", "paid", ("text", "vision", "tools"), openai_ready, paid_allowed, "https://platform.openai.com/api-keys", "High-volume cost-sensitive workloads"),
         ]
-        profiles.append(ModelProfile(
-            "ollama",
-            self.settings.model_name,
-            f"Ollama {self.settings.model_name}",
-            "local",
-            ("text", "tools"),
-            self.settings.model_provider == "ollama" or self.settings.ollama_enabled,
-        ))
+        ollama_ready = self.settings.model_provider == "ollama" or self.settings.ollama_enabled
+        installed_ollama = self._installed_ollama_models() if ollama_ready else set()
+        local_models = [
+            ("qwen3.8:27b", "Qwen 3.8 27B", "18 GB local multimodal release"),
+            ("qwen3.8-flash-next:125b-mlx", "Qwen 3.8 Flash-Next 125B", "113 GB experimental MLX release; hardware-specific"),
+        ]
+        if self.settings.model_name not in {item[0] for item in local_models}:
+            local_models.insert(0, (
+                self.settings.model_name,
+                f"Ollama {self.settings.model_name}",
+                "Configured local model",
+            ))
+        for model_name, label, notes in local_models:
+            capabilities = ("text", "vision", "tools") if model_name.startswith("qwen3.8") else ("text", "tools")
+            profiles.append(ModelProfile(
+                "ollama", model_name, label, "local", capabilities,
+                model_name in installed_ollama,
+                True, "https://ollama.com/library/qwen3.8", notes,
+            ))
         if self.settings.compatible_base_url and self.settings.compatible_model_name:
             cost_tier = self.settings.compatible_cost_tier.strip().lower()
             if cost_tier not in {"local", "free", "free_tier", "paid", "unknown"}:
@@ -79,6 +102,38 @@ class ModelRegistry:
             "paid_models_allowed": self.settings.allow_paid_models,
             "models": [profile.public() for profile in self.profiles()],
         }
+
+    def operational_report(self) -> dict:
+        profiles = [profile.public() for profile in self.profiles()]
+        providers = []
+        for provider in sorted({item["provider"] for item in profiles}):
+            models = [item for item in profiles if item["provider"] == provider]
+            ready = [item for item in models if item["state"] == "ready"]
+            blocked = [item for item in models if item["state"] == "blocked"]
+            state = "ready" if ready else ("blocked" if blocked else "setup_required")
+            providers.append({
+                "provider": provider,
+                "state": state,
+                "ready_models": len(ready),
+                "model_count": len(models),
+                "setup_url": models[0]["setup_url"],
+            })
+        return {"providers": providers, "models": profiles}
+
+    def _installed_ollama_models(self) -> set[str]:
+        try:
+            response = httpx.get(
+                f"{self.settings.ollama_url.rstrip('/')}/api/tags",
+                timeout=0.5,
+            )
+            response.raise_for_status()
+            return {
+                item["name"]
+                for item in response.json().get("models", [])
+                if isinstance(item, dict) and isinstance(item.get("name"), str)
+            }
+        except (httpx.HTTPError, TypeError, ValueError):
+            return set()
 
     def routed(self, provider: str | None = None, model: str | None = None):
         selected_provider = (provider or self.settings.model_provider).strip().lower()

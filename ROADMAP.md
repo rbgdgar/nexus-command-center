@@ -32,3 +32,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Installable PWA, resilient reconnect behavior, and mobile interaction.
 - Secure outbound-only local runner contract for approved machine operations.
 - End-to-end deployment checks and recovery documentation.
+
+## V2.2 - Operational hardening (completed)
+
+- Provider and service readiness matrix with explicit ready, blocked, and setup states.
+- Qwen3.8 local-model discovery plus capacity-aware setup diagnostics.
+- Authenticated PWA, SQLite backup recovery, and interrupted-runner recovery tests.
+- Original cinematic operations HUD inspired by synthetic-intelligence interfaces.

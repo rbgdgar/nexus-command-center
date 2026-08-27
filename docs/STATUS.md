@@ -4,13 +4,13 @@ Last recorded: 2026-08-27
 
 ## Current release
 
-NEXUS is at V2.1.0 on `main` and deployed to Render:
+NEXUS is at V2.2.0 on `main`; post-push Render verification is required:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: `be9c3b0 fix: normalize MCP schemas for Gemini`
+- Implementation baseline: V2.2 operational-hardening commit
 - Latest GitHub validation: successful run 33003893635
-- Local validation: 49 tests, backend compile/import, frontend lint/build all passed
+- Local validation: 53 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
@@ -43,6 +43,17 @@ NEXUS is at V2.1.0 on `main` and deployed to Render:
 - `NEXUS_GITHUB_TOKEN` is not configured for the optional hosted GitHub MCP;
   the existing read-only GitHub integration remains separate.
 - OpenAI media/models remain paid-gated by `NEXUS_ALLOW_PAID_MODELS=false`.
+
+## V2.2 operational notes
+
+- Windows Python 3.12.10 and the repository virtual environment were repaired.
+- Ollama 0.33.1 is installed; `qwen3:4b` remains the usable 16 GB-machine default.
+- Qwen3.8 27B is an optional 18 GB artifact and is not a safe default for the
+  current 15.3 GB RAM workstation.
+- The repository default remains Gemini 3.7 Flash. Check Render after deployment
+  for any dashboard-level model override.
+- Source and endpoint health cannot prove that the previously exposed Gemini key
+  was rotated; verify replacement metadata in the provider or Render control plane.
 
 ## Resume checklist for the next Codex run
 
