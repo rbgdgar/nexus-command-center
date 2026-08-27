@@ -8,6 +8,7 @@ from backend.app.database import database_connection
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = PROJECT_ROOT / "data"
 DATABASE_PATH = DATA_DIR / "nexus.db"
+MESSAGE_ACTIONS = {"pinned", "project", "integrated"}
 
 
 def _connection():
@@ -38,6 +39,19 @@ def initialize_database():
                 FOREIGN KEY (conversation_id)
                     REFERENCES conversations(id)
                     ON DELETE CASCADE
+            )
+            """
+        )
+
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS message_actions (
+                message_id BIGINT NOT NULL,
+                action TEXT NOT NULL,
+                target TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(message_id, action, target),
+                FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE
             )
             """
         )
@@ -77,11 +91,11 @@ def add_message(
     conversation_id: str,
     role: str,
     content: str,
-):
+) -> dict:
     now = datetime.now(timezone.utc).isoformat()
 
     with _connection() as connection:
-        connection.execute(
+        row = connection.execute(
             """
             INSERT INTO messages (
                 conversation_id,
@@ -90,6 +104,7 @@ def add_message(
                 created_at
             )
             VALUES (?, ?, ?, ?)
+            RETURNING id, conversation_id, role, content, created_at
             """,
             (
                 conversation_id,
@@ -97,7 +112,7 @@ def add_message(
                 content,
                 now,
             ),
-        )
+        ).fetchone()
 
         connection.execute(
             """
@@ -113,6 +128,8 @@ def add_message(
 
         connection.commit()
 
+    return {**dict(row), "actions": []}
+
 
 def get_messages(
     conversation_id: str,
@@ -121,7 +138,7 @@ def get_messages(
     with _connection() as connection:
         rows = connection.execute(
             """
-            SELECT role, content, created_at
+            SELECT id, conversation_id, role, content, created_at
             FROM messages
             WHERE conversation_id = ?
             ORDER BY id DESC
@@ -135,14 +152,58 @@ def get_messages(
 
     rows = list(reversed(rows))
 
-    return [
-        {
-            "role": row["role"],
-            "content": row["content"],
-            "created_at": row["created_at"],
-        }
-        for row in rows
-    ]
+    return [{**dict(row), "actions": get_message_actions(row["id"])} for row in rows]
+
+
+def get_message(conversation_id: str, message_id: int) -> dict | None:
+    with _connection() as connection:
+        row = connection.execute(
+            """SELECT id, conversation_id, role, content, created_at
+               FROM messages WHERE conversation_id = ? AND id = ?""",
+            (conversation_id, message_id),
+        ).fetchone()
+    return {**dict(row), "actions": get_message_actions(message_id)} if row else None
+
+
+def delete_message(conversation_id: str, message_id: int) -> bool:
+    with _connection() as connection:
+        cursor = connection.execute(
+            "DELETE FROM messages WHERE conversation_id = ? AND id = ?",
+            (conversation_id, message_id),
+        )
+        if cursor.rowcount:
+            connection.execute(
+                "UPDATE conversations SET updated_at = ? WHERE id = ?",
+                (datetime.now(timezone.utc).isoformat(), conversation_id),
+            )
+    return cursor.rowcount > 0
+
+
+def add_message_action(message_id: int, action: str, target: str) -> dict:
+    if action not in MESSAGE_ACTIONS:
+        raise ValueError("Unsupported message action")
+    target = target.strip()
+    if not 1 <= len(target) <= 500:
+        raise ValueError("Message action target must contain 1 to 500 characters")
+    now = datetime.now(timezone.utc).isoformat()
+    with _connection() as connection:
+        connection.execute(
+            """INSERT INTO message_actions (message_id, action, target, created_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(message_id, action, target) DO NOTHING""",
+            (message_id, action, target, now),
+        )
+    return {"action": action, "target": target, "created_at": now}
+
+
+def get_message_actions(message_id: int) -> list[dict]:
+    with _connection() as connection:
+        rows = connection.execute(
+            """SELECT action, target, created_at FROM message_actions
+               WHERE message_id = ? ORDER BY created_at""",
+            (message_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def list_conversations(limit: int = 50) -> list[dict]:

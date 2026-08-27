@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.5 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.6 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -22,6 +22,10 @@ Groq, OpenAI, Pollinations, and allow-listed compatible APIs. Every key is teste
 with a read-only provider request, never echoed to the browser, and either kept
 session-only or encrypted at rest with an operator-managed Fernet key.
 
+V2.6 adds per-message chat actions: delete with confirmation, pin to long-term
+memory, add to the approved project knowledge index, and integrate through a
+configured model only after an exact provider/content preview and final confirmation.
+
 ## Release history
 
 | Release | GitHub milestone | Primary outcome |
@@ -36,6 +40,7 @@ session-only or encrypted at rest with an operator-managed Fernet key.
 | V2.3 | Safe local speech | Approval-gated offline system speech through `pyttsx3` |
 | V2.4 | Offline wake word | Explicitly enabled openWakeWord ONNX companion with no audio retention or upload |
 | V2.5 | Provider Connections | UI credential verification, rotation, encrypted persistence, and immediate runtime linking |
+| V2.6 | Chat message actions | Delete, Pin, Add to Project, and preview-confirmed provider integration |
 
 ## Live deployment
 

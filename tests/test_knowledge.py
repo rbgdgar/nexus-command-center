@@ -46,6 +46,20 @@ class ProjectKnowledgeStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.index(Path(self.temp_dir.name))
 
+    def test_chat_note_is_searchable_and_survives_reindex(self):
+        project_id = self.store.status()["id"]
+        note = self.store.add_note(
+            project_id, "chat:conversation:42", "Decision: use encrypted provider storage"
+        )
+
+        first = self.store.search("encrypted provider")
+        self.store.index(self.root)
+        second = self.store.search("encrypted provider")
+
+        self.assertEqual(first[0]["metadata"]["kind"], "project_note")
+        self.assertEqual(first[0]["relative_path"], f"project-note:{note['id']}")
+        self.assertEqual(second[0]["content"], note["content"])
+
 
 if __name__ == "__main__":
     unittest.main()

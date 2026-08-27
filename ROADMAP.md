@@ -58,3 +58,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Read-only credential verification with masked status, rotation, disconnect, and immediate runtime availability.
 - Fernet-encrypted database persistence when an operator secret is configured; otherwise explicitly session-only.
 - Compatible endpoints restricted to loopback or an operator-configured HTTPS host allowlist.
+
+## V2.6 - Durable chat message actions (completed)
+
+- Stable message identities with Delete, Pin, Add to Project, and Integrate controls.
+- Pins become durable long-term notes; project additions remain searchable across source reindexing.
+- Integration preview performs no provider request and shows provider, model, cost tier, instruction, and message size.
+- Final integration confirmation sends only to the selected configured model with tools disabled.

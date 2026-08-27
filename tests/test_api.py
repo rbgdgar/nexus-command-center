@@ -1,8 +1,11 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from backend.main import app, settings
+from backend.app.models.provider import ChatModelResponse
+from backend.main import app, model_registry, settings
 
 
 class ApiContractTests(unittest.IsolatedAsyncioTestCase):
@@ -21,7 +24,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.5.0", "status": "online"
+            "name": "NEXUS", "version": "2.6.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -99,7 +102,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.json()["version"], "2.5.0")
+        self.assertEqual(allowed.json()["version"], "2.6.0")
         self.assertIn(allowed.json()["state"], {"operational", "attention"})
         pwa = next(
             item for item in allowed.json()["services"]
@@ -183,6 +186,66 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("HTTPS", response.json()["detail"])
         self.assertNotIn("never-send-over-http", response.text)
+
+    async def test_message_integration_requires_preview_before_egress(self):
+        profile = SimpleNamespace(
+            provider="gemini", model="gemini-test", cost_tier="free_tier"
+        )
+        profile.id = f"{profile.provider}:{profile.model}"
+        source = {
+            "id": 7, "conversation_id": "conversation", "role": "assistant",
+            "content": "A selected response", "created_at": "now", "actions": [],
+        }
+        with (
+            patch("backend.main.get_message", return_value=source),
+            patch.object(model_registry, "select_profile", return_value=profile),
+            patch.object(model_registry, "routed") as routed,
+        ):
+            response = await self.client.post(
+                "/api/conversations/conversation/messages/7/integrate",
+                json={
+                    "provider": "gemini", "model": "gemini-test",
+                    "instruction": "Summarize for implementation", "confirmed": False,
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["state"], "confirmation_required")
+        self.assertEqual(response.json()["content_characters"], 19)
+        routed.assert_not_called()
+
+    async def test_confirmed_message_integration_uses_no_tools(self):
+        profile = SimpleNamespace(
+            provider="gemini", model="gemini-test", cost_tier="free_tier",
+            id="gemini:gemini-test",
+        )
+        source = {
+            "id": 7, "conversation_id": "conversation", "role": "assistant",
+            "content": "A selected response", "created_at": "now", "actions": [],
+        }
+        client = SimpleNamespace(
+            chat=AsyncMock(return_value=ChatModelResponse(content="Integrated result"))
+        )
+        result_message = {**source, "id": 8, "content": "Integrated result"}
+        with (
+            patch("backend.main.get_message", return_value=source),
+            patch("backend.main.add_message", return_value=result_message),
+            patch("backend.main.add_message_action") as add_action,
+            patch.object(model_registry, "select_profile", return_value=profile),
+            patch.object(model_registry, "routed", return_value=client),
+        ):
+            response = await self.client.post(
+                "/api/conversations/conversation/messages/7/integrate",
+                json={
+                    "provider": "gemini", "model": "gemini-test",
+                    "instruction": "Summarize for implementation", "confirmed": True,
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["state"], "completed")
+        self.assertEqual(client.chat.await_args.args[1], [])
+        add_action.assert_called_once_with(7, "integrated", "gemini:gemini-test")
 
     async def test_missing_resources_return_not_found(self):
         responses = [

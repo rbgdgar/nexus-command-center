@@ -428,7 +428,9 @@ function App() {
     const text = typeof transcribedMessage === "string" ? transcribedMessage : message;
     if (!text.trim() || loading) return;
 
+    const pendingId = `pending-${Date.now()}`;
     const userMessage = {
+      id: pendingId,
       role: "user",
       content: text,
     };
@@ -462,12 +464,9 @@ function App() {
       setConversationId(data.conversation_id);
 
       setMessages((current) => [
-        ...current,
-        {
-          role: "assistant",
-          content: data.response,
-          model: `${data.provider} • ${data.model}`,
-        },
+        ...current.filter((item) => item.id !== pendingId),
+        data.user_message,
+        { ...data.assistant_message, model: `${data.provider} • ${data.model}` },
       ]);
 
       if (voicePlayback && "speechSynthesis" in window) {
@@ -488,6 +487,57 @@ function App() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function replaceChatMessage(updated) {
+    setMessages((current) => current.map((item) => item.id === updated.id ? updated : item));
+  }
+
+  async function deleteChatMessage(item) {
+    if (!conversationId || !item.id || !window.confirm("Delete this chat message? This cannot be undone.")) return;
+    await runPageLoad("Deleting chat message", async () => {
+      await requestJson(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${item.id}`, { method: "DELETE" });
+      setMessages((current) => current.filter((messageItem) => messageItem.id !== item.id));
+    });
+  }
+
+  async function pinChatMessage(item) {
+    if (!conversationId || !item.id) return;
+    await runPageLoad("Pinning chat message", async () => {
+      const result = await requestJson(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${item.id}/pin`, { method: "POST" });
+      replaceChatMessage(result.message);
+      await loadMemories();
+    });
+  }
+
+  async function addChatMessageToProject(item) {
+    const project = projects[0];
+    if (!conversationId || !item.id || !project) throw new Error("No approved project is available");
+    await runPageLoad("Adding chat message to project", async () => {
+      const result = await requestJson(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${item.id}/project`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_id: project.id }),
+      });
+      replaceChatMessage(result.message);
+      await loadProjects();
+    });
+  }
+
+  async function integrateChatMessage(item, integration) {
+    if (!conversationId || !item.id) throw new Error("Save the conversation before integrating this message");
+    const result = await requestJson(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${item.id}/integrate`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(integration),
+    });
+    if (result.state === "completed") {
+      replaceChatMessage(result.source_message);
+      setMessages((current) => [
+        ...current,
+        { ...result.message, model: `${result.provider} • ${result.model}` },
+      ]);
+      await loadConversations();
+    }
+    return result;
   }
 
   async function startRecording() {
@@ -825,10 +875,14 @@ function App() {
             ) : (
               messages.map((item, index) => (
                 <ChatMessage
-                  key={index}
-                  role={item.role}
-                  content={item.content}
-                  model={item.model}
+                  key={item.id || index}
+                  item={item}
+                  models={(modelCatalog.models || []).filter((modelItem) => modelItem.configured && modelItem.allowed)}
+                  project={projects[0]}
+                  onDelete={deleteChatMessage}
+                  onPin={pinChatMessage}
+                  onProject={addChatMessageToProject}
+                  onIntegrate={integrateChatMessage}
                 />
               ))
             )}
@@ -910,8 +964,53 @@ function Metric({ title, value }) {
   );
 }
 
-function ChatMessage({ role, content, model }) {
-  const isUser = role === "user";
+function ChatMessage({ item, models, project, onDelete, onPin, onProject, onIntegrate }) {
+  const isUser = item.role === "user";
+  const [integrating, setIntegrating] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [working, setWorking] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const actions = new Set((item.actions || []).map((action) => action.action));
+  const persisted = Number.isInteger(item.id);
+
+  async function previewIntegration(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const [provider, ...modelParts] = String(form.get("target") || "").split(":");
+    setWorking(true);
+    setActionError("");
+    try {
+      setPreview(await onIntegrate(item, {
+        provider,
+        model: modelParts.join(":"),
+        instruction: form.get("instruction"),
+        confirmed: false,
+      }));
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function confirmIntegration() {
+    setWorking(true);
+    setActionError("");
+    try {
+      await onIntegrate(item, {
+        provider: preview.provider,
+        model: preview.model,
+        instruction: preview.instruction,
+        confirmed: true,
+      });
+      setIntegrating(false);
+      setPreview(null);
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setWorking(false);
+    }
+  }
 
   return (
     <div
@@ -923,12 +1022,34 @@ function ChatMessage({ role, content, model }) {
     >
       <span className="message-role">
         {isUser ? "YOU" : "NEXUS"}
-        {!isUser && model ? ` • ${model}` : ""}
+        {!isUser && item.model ? ` • ${item.model}` : ""}
       </span>
 
       <div className="message-content">
-        {content}
+        {item.content}
       </div>
+      {persisted && <div className="message-actions">
+        <button onClick={() => void onDelete(item)}>Delete</button>
+        <button onClick={() => void onPin(item)} disabled={actions.has("pinned")}>{actions.has("pinned") ? "Pinned" : "Pin"}</button>
+        <button onClick={() => void onProject(item)} disabled={!project || actions.has("project")}>{actions.has("project") ? "Added to Project" : "Add to Project"}</button>
+        <button onClick={() => { setIntegrating((current) => !current); setPreview(null); setActionError(""); }} disabled={!models.length}>Integrate</button>
+      </div>}
+      {integrating && <section className="message-integration">
+        <strong>Integration handoff</strong>
+        <p>Preview the exact provider, model, instruction, and message size before NEXUS sends this content outside the current chat route.</p>
+        {!preview ? <form onSubmit={previewIntegration}>
+          <select name="target" required defaultValue={models[0]?.id || ""}>{models.map((modelItem) => <option key={modelItem.id} value={modelItem.id}>{modelItem.label} · {modelItem.cost_tier}</option>)}</select>
+          <textarea name="instruction" required maxLength="2000" defaultValue="Continue from this message and provide an actionable result." />
+          <button disabled={working}>{working ? "Preparing..." : "Preview integration"}</button>
+        </form> : <div className="integration-preview">
+          <code>{preview.provider} · {preview.model} · {preview.cost_tier}</code>
+          <p>{preview.content_characters} characters will be sent.</p>
+          <p><strong>Instruction:</strong> {preview.instruction}</p>
+          <blockquote>{preview.content_preview}{preview.content_characters > 500 ? "…" : ""}</blockquote>
+          <div><button onClick={() => setPreview(null)} disabled={working}>Back</button><button onClick={() => void confirmIntegration()} disabled={working}>{working ? "Integrating..." : "Confirm integration"}</button></div>
+        </div>}
+        {actionError && <p className="action-error">{actionError}</p>}
+      </section>}
     </div>
   );
 }

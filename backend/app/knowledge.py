@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import uuid
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from pathlib import Path
@@ -81,6 +82,12 @@ class ProjectKnowledgeStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_project_chunks_project
                 ON project_chunks(project_id);
+                CREATE TABLE IF NOT EXISTS project_notes (
+                    id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
+                    source_id TEXT NOT NULL, content TEXT NOT NULL,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    UNIQUE(project_id, source_id)
+                );
                 """
             )
 
@@ -197,6 +204,9 @@ class ProjectKnowledgeStore:
             rows = connection.execute(
                 "SELECT relative_path, chunk_index, content, metadata FROM project_chunks"
             ).fetchall()
+            note_rows = connection.execute(
+                "SELECT id, project_id, source_id, content, updated_at FROM project_notes"
+            ).fetchall()
         ranked = []
         for row in rows:
             text = row["content"].lower()
@@ -206,8 +216,50 @@ class ProjectKnowledgeStore:
                 item = dict(row)
                 item["metadata"] = json.loads(item["metadata"])
                 ranked.append((score, item))
+        for row in note_rows:
+            text = row["content"].lower()
+            source = row["source_id"].lower()
+            score = sum(text.count(term) + (5 if term in source else 0) for term in terms)
+            if score:
+                ranked.append((score, {
+                    "relative_path": f"project-note:{row['id']}",
+                    "chunk_index": 0,
+                    "content": row["content"],
+                    "metadata": {
+                        "kind": "project_note",
+                        "project_id": row["project_id"],
+                        "source_id": row["source_id"],
+                        "updated_at": row["updated_at"],
+                    },
+                }))
         ranked.sort(key=lambda item: item[0], reverse=True)
         return [item for _, item in ranked[: max(1, min(limit, 20))]]
+
+    def add_note(self, project_id: str, source_id: str, content: str) -> dict:
+        if project_id != self._project_id(self.approved_root):
+            raise ValueError("Only the approved NEXUS project can receive chat notes")
+        source_id = source_id.strip()
+        content = content.strip()
+        if not 1 <= len(source_id) <= 200:
+            raise ValueError("Project note source must contain 1 to 200 characters")
+        if not 1 <= len(content) <= 20_000:
+            raise ValueError("Project note must contain 1 to 20,000 characters")
+        now = datetime.now(timezone.utc).isoformat()
+        note_id = str(uuid.uuid4())
+        with self._connection() as connection:
+            connection.execute(
+                """INSERT INTO project_notes
+                   (id, project_id, source_id, content, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(project_id, source_id) DO UPDATE SET
+                       content = excluded.content, updated_at = excluded.updated_at""",
+                (note_id, project_id, source_id, content, now, now),
+            )
+            row = connection.execute(
+                "SELECT * FROM project_notes WHERE project_id = ? AND source_id = ?",
+                (project_id, source_id),
+            ).fetchone()
+        return dict(row)
 
     def status(self) -> dict:
         project_id = self._project_id(self.approved_root)
@@ -234,6 +286,11 @@ def index_project() -> dict:
 def search_project_knowledge(query: str, limit: int = 5) -> list[dict]:
     """Search indexed NEXUS source code and project documentation."""
     return project_knowledge.search(query, limit)
+
+
+def add_project_note(project_id: str, source_id: str, content: str) -> dict:
+    """Add or refresh a user-confirmed chat note in the approved project index."""
+    return project_knowledge.add_note(project_id, source_id, content)
 
 
 def get_index_status() -> dict:

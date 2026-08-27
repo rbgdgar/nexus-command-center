@@ -76,7 +76,7 @@ def main() -> int:
         checks["authenticated_api"] = authenticated_status == 200
         checks["operations_matrix"] = (
             operations_status == 200
-            and operations.get("version") == "2.5.0"
+            and operations.get("version") == "2.6.0"
             and isinstance(operations.get("services"), list)
         )
 

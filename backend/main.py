@@ -27,6 +27,9 @@ from backend.app.memory.store import (
     initialize_database,
     create_conversation,
     add_message,
+    add_message_action,
+    delete_message,
+    get_message,
     get_messages,
     list_conversations,
     conversation_exists,
@@ -42,6 +45,7 @@ from backend.app.memory.long_term import (
 )
 from backend.app.knowledge import (
     get_index_status,
+    add_project_note,
     index_project,
     initialize_project_knowledge,
     search_project_knowledge,
@@ -73,7 +77,7 @@ from backend.app.runner.service import RUNNER_TOOLS, runner_service
 
 
 settings = get_settings()
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.6.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -247,6 +251,17 @@ class ProviderConnectionRequest(BaseModel):
     api_key: SecretStr
     model: Optional[str] = None
     base_url: Optional[str] = None
+
+
+class ProjectMessageRequest(BaseModel):
+    project_id: str
+
+
+class IntegrateMessageRequest(BaseModel):
+    provider: str
+    model: str
+    instruction: str = "Continue from this message and provide an actionable result."
+    confirmed: bool = False
 
 
 class SpecialistRunRequest(BaseModel):
@@ -526,13 +541,13 @@ async def chat(request: ChatRequest):
         relevant_memories=search_memory(request.message, limit=5),
     )
 
-    add_message(
+    user_message = add_message(
         conversation_id,
         "user",
         request.message,
     )
 
-    add_message(
+    assistant_message = add_message(
         conversation_id,
         "assistant",
         response,
@@ -543,6 +558,8 @@ async def chat(request: ChatRequest):
         "response": response,
         "provider": getattr(model_client, "active_provider", model_client.provider_name),
         "model": getattr(model_client, "active_model", model_client.model),
+        "user_message": user_message,
+        "assistant_message": assistant_message,
     }
 
 
@@ -555,12 +572,127 @@ async def conversations():
 
 @app.get("/api/conversations/{conversation_id}")
 async def conversation(conversation_id: str):
+    if not conversation_exists(conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found")
     return {
         "conversation_id": conversation_id,
         "messages": get_messages(
             conversation_id,
             limit=100,
         ),
+    }
+
+
+@app.delete("/api/conversations/{conversation_id}/messages/{message_id}")
+async def remove_chat_message(conversation_id: str, message_id: int):
+    if message_id < 1 or not delete_message(conversation_id, message_id):
+        raise HTTPException(status_code=404, detail="Chat message not found")
+    log_event("chat_message_deleted", conversation_id=conversation_id, message_id=message_id)
+    return {"deleted": True, "message_id": message_id}
+
+
+@app.post("/api/conversations/{conversation_id}/messages/{message_id}/pin")
+async def pin_chat_message(conversation_id: str, message_id: int):
+    message = get_message(conversation_id, message_id)
+    if not message:
+        raise HTTPException(status_code=404, detail="Chat message not found")
+    memory = remember_fact(
+        key=f"chat-message:{conversation_id}:{message_id}",
+        content=message["content"],
+        category="note",
+        source="chat-pin",
+        importance=8,
+    )
+    add_message_action(message_id, "pinned", memory["id"])
+    return {"memory": memory, "message": get_message(conversation_id, message_id)}
+
+
+@app.post("/api/conversations/{conversation_id}/messages/{message_id}/project")
+async def add_chat_message_to_project(
+    conversation_id: str, message_id: int, request: ProjectMessageRequest
+):
+    message = get_message(conversation_id, message_id)
+    if not message:
+        raise HTTPException(status_code=404, detail="Chat message not found")
+    try:
+        note = add_project_note(
+            request.project_id,
+            f"chat:{conversation_id}:{message_id}",
+            message["content"],
+        )
+        add_message_action(message_id, "project", note["id"])
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return {"project_note": note, "message": get_message(conversation_id, message_id)}
+
+
+@app.post("/api/conversations/{conversation_id}/messages/{message_id}/integrate")
+async def integrate_chat_message(
+    conversation_id: str, message_id: int, request: IntegrateMessageRequest
+):
+    message = get_message(conversation_id, message_id)
+    if not message:
+        raise HTTPException(status_code=404, detail="Chat message not found")
+    instruction = request.instruction.strip()
+    if not 1 <= len(instruction) <= 2_000:
+        raise HTTPException(
+            status_code=400, detail="Integration instruction must contain 1 to 2,000 characters"
+        )
+    try:
+        profile = model_registry.select_profile(request.provider, request.model)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if not request.confirmed:
+        return {
+            "state": "confirmation_required",
+            "provider": profile.provider,
+            "model": profile.model,
+            "cost_tier": profile.cost_tier,
+            "instruction": instruction,
+            "content_characters": len(message["content"]),
+            "content_preview": message["content"][:500],
+        }
+    try:
+        client = model_registry.routed(profile.provider, profile.model)
+        integrated = await client.chat(
+            [
+                {
+                    "role": "system",
+                    "content": "Transform the selected NEXUS chat message according to the user instruction. Do not call tools. Return only the result.",
+                },
+                {
+                    "role": "user",
+                    "content": f"Instruction:\n{instruction}\n\nSelected message:\n{message['content']}",
+                },
+            ],
+            [],
+        )
+        if not integrated.content.strip():
+            raise RuntimeError("Integrated provider returned no text")
+    except (httpx.HTTPError, RuntimeError) as error:
+        log_event(
+            "chat_integration_failure",
+            conversation_id=conversation_id,
+            message_id=message_id,
+            provider=profile.provider,
+            error=error.__class__.__name__,
+        )
+        raise HTTPException(status_code=502, detail="Provider integration failed") from error
+    result_message = add_message(conversation_id, "assistant", integrated.content)
+    add_message_action(message_id, "integrated", profile.id)
+    log_event(
+        "chat_message_integrated",
+        conversation_id=conversation_id,
+        message_id=message_id,
+        provider=profile.provider,
+        model=profile.model,
+    )
+    return {
+        "state": "completed",
+        "provider": profile.provider,
+        "model": profile.model,
+        "message": result_message,
+        "source_message": get_message(conversation_id, message_id),
     }
 
 
