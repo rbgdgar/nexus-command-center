@@ -77,7 +77,7 @@ from backend.app.runner.service import RUNNER_TOOLS, runner_service
 
 
 settings = get_settings()
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.9.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -122,7 +122,7 @@ stt_provider = (
 async def require_api_access(request: Request, call_next):
     runner_worker = (
         request.url.path.startswith("/api/runner/nodes/")
-        and request.url.path.rsplit("/", 1)[-1] in {"poll", "result", "heartbeat"}
+        and request.url.path.rsplit("/", 1)[-1] in {"poll", "result", "heartbeat", "screenshot"}
     )
     protected = (
         request.url.path.startswith("/api/")
@@ -289,6 +289,11 @@ class RunnerResultRequest(BaseModel):
     job_id: str
     succeeded: bool
     result: object
+
+
+class RunnerScreenshotRequest(BaseModel):
+    job_id: str
+    image_base64: str
 
 
 @app.get("/")
@@ -988,6 +993,23 @@ async def complete_runner_job(node_id: str, request: Request, result: RunnerResu
         raise HTTPException(status_code=401, detail=str(error)) from error
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.post("/api/runner/nodes/{node_id}/screenshot", status_code=201)
+async def store_runner_screenshot(node_id: str, request: Request, payload: RunnerScreenshotRequest):
+    try:
+        token = _runner_bearer(request)
+        runner_service.validate_running_job(node_id, token, payload.job_id, "capture_screenshot")
+        if len(payload.image_base64) > settings.media_max_image_bytes * 2:
+            raise ValueError("Screenshot payload exceeds the protected image limit")
+        data = base64.b64decode(payload.image_base64, validate=True)
+        job = media_service.store_runner_screenshot(data)
+    except PermissionError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+    except (ValueError, TypeError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    log_event("runner_screenshot_stored", node_id=node_id, runner_job_id=payload.job_id, media_job_id=job["id"])
+    return job
 
 
 @app.post("/api/runner/nodes/{node_id}/heartbeat")

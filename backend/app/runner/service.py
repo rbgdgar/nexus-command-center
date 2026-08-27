@@ -21,6 +21,7 @@ RUNNER_TOOLS = {
     "speak_text": {"risk_level": "SAFE_WRITE", "description": "Speak bounded text through the local system voice"},
     "media_control": {"risk_level": "SAFE_WRITE", "description": "Send a fixed media or volume command to the local system"},
     "launch_app": {"risk_level": "SAFE_WRITE", "description": "Launch an application from the local runner allowlist"},
+    "capture_screenshot": {"risk_level": "SAFE_WRITE", "description": "Capture a bounded local screenshot into protected media storage"},
 }
 
 MAX_SPEECH_CHARS = 2000
@@ -136,6 +137,10 @@ class RunnerService:
             if not isinstance(app_id, str) or not APP_ID_PATTERN.fullmatch(app_id):
                 raise ValueError("Application ID must be a lowercase allowlist identifier")
             return {"app_id": app_id}
+        if tool == "capture_screenshot":
+            if arguments:
+                raise ValueError("Screenshot capture does not accept arguments")
+            return {}
         if tool != "speak_text":
             return arguments
         allowed = {"text", "rate", "volume", "voice_index"}
@@ -288,6 +293,16 @@ class RunnerService:
             ).fetchone()
         if not row or not row["active"] or not secrets.compare_digest(row["token_hash"], self._hash(token)):
             raise PermissionError("Invalid runner credentials")
+
+    def validate_running_job(self, node_id: str, token: str, job_id: str, tool: str):
+        self._authenticate(node_id, token)
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT id FROM runner_jobs WHERE id = ? AND node_id = ? AND tool = ? AND state = 'running'",
+                (job_id, node_id, tool),
+            ).fetchone()
+        if not row:
+            raise ValueError("Running runner job not found")
 
     @staticmethod
     def _hash(token: str) -> str:

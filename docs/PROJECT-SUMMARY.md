@@ -6,7 +6,7 @@ deployable command center without giving up local control or safety gates.
 
 ## Where it is now
 
-- **Release:** V2.8.0
+- **Release:** V2.9.0
 - **Repository:** https://github.com/rbgdgar/nexus-command-center
 - **Online service:** https://nexus-command-center-r3h8.onrender.com/
 - **Primary online model:** Gemini free-tier route
@@ -31,6 +31,7 @@ deployable command center without giving up local control or safety gates.
 | V2.6 | Durable per-message chat actions | Delete, pin, project knowledge, and preview-confirmed provider handoff |
 | V2.7 | Fixed media and volume controls | Approval-gated Windows media keys without arbitrary command input |
 | V2.8 | Allowlisted application launcher | Fixed local executable arrays selected only by application ID |
+| V2.9 | Protected screenshot capture | Approval-gated local PNGs stored through protected media assets |
 
 ## Main capabilities
 
@@ -40,7 +41,7 @@ deployable command center without giving up local control or safety gates.
 4. MCP discovery and calls for allow-listed remote services, including OpenAI Docs.
 5. Five bounded specialist agents that remain inside NEXUS safety controls.
 6. Voice input, controlled automations, approvals, notifications, and audit-friendly logs.
-7. Local Runner operations: system info, Git status/diff, safe file listing/reading, approval-gated create-only text files, speech, fixed media controls, and local allowlisted applications.
+7. Local Runner operations: system info, Git status/diff, safe file listing/reading, approval-gated create-only text files, speech, fixed media controls, local allowlisted applications, and protected screenshot capture.
 
 ## Safety and cost boundaries
 

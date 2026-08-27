@@ -259,6 +259,8 @@ function App() {
         };
       } else if (form.get("tool") === "launch_app") {
         args = { app_id: String(form.get("app_id") || "").trim() };
+      } else if (form.get("tool") === "capture_screenshot") {
+        args = {};
       } else {
         try { args = JSON.parse(form.get("arguments") || "{}"); } catch { throw new Error("Arguments must be valid JSON"); }
       }
@@ -1416,6 +1418,8 @@ function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }
           </div> : selectedTool === "launch_app" ? <div className="runner-speech-fields">
             <label>Allowlisted application ID <input name="app_id" required pattern="[a-z0-9][a-z0-9_-]{0,49}" placeholder="notepad" /></label>
             <p>The ID must already exist in the paired machine's local allowlist. Paths and arguments cannot be submitted here.</p>
+          </div> : selectedTool === "capture_screenshot" ? <div className="runner-speech-fields">
+            <p>Capture is approval-gated. The image is sent outbound over the runner's authenticated HTTPS connection and stored only as a protected media asset.</p>
           </div> : <textarea name="arguments" defaultValue="{}" aria-label="JSON arguments" />}
           <button disabled={!data.nodes.length}>Queue job</button>
           <p>Local speech, media controls, and safe writes appear in Activity for approval. Destructive tools do not exist in the runner.</p>

@@ -56,6 +56,12 @@ $env:NEXUS_RUNNER_APP_ALLOWLIST = '{"notepad":["C:\\Windows\\System32\\notepad.e
 NEXUS transmits only `notepad`; the runner rejects executable paths, extra
 arguments, unknown IDs, non-absolute targets, and missing executable files.
 
+`capture_screenshot` is approval-gated and accepts no arguments. It uses Pillow
+locally to cap a PNG to 1920x1080 and 8 MB, then uploads it over the runner's
+existing authenticated outbound connection while that exact job is running. The
+backend stores the result as a protected Media Studio asset; no local path is sent
+to the browser.
+
 Use `--once` for a single poll during diagnostics. The default loop waits ten
 seconds between polls and safely retries transient network failures.
 

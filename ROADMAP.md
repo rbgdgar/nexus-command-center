@@ -77,3 +77,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Approval-gated `launch_app` runner operation that accepts only a local application ID.
 - Paired-machine `NEXUS_RUNNER_APP_ALLOWLIST` maps IDs to existing absolute executable argument arrays.
 - No browser or server executable paths, arbitrary arguments, or shell execution.
+
+## V2.9 - Protected screenshot capture (completed)
+
+- Approval-gated `capture_screenshot` runner operation with no user-supplied arguments.
+- Bounded PNG capture uploaded outbound only while its matching authenticated runner job is active.
+- Screenshots use existing protected Media Studio storage and authenticated asset delivery.

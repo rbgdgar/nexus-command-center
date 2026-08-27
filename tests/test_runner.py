@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import sqlite3
@@ -222,6 +223,25 @@ class LocalRunnerTests(unittest.TestCase):
             with patch.dict(os.environ, environment, clear=False):
                 with self.assertRaises(ValueError):
                     LocalRunner().launch_app("missing")
+
+    def test_screenshot_capture_is_bounded_and_reports_encoded_png(self):
+        image = MagicMock(width=2560, height=1440)
+        def save(output, **_kwargs):
+            output.write(b"png-data")
+        image.save.side_effect = save
+        image_grab = SimpleNamespace(grab=MagicMock(return_value=image))
+        pil = SimpleNamespace(ImageGrab=image_grab)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "NEXUS_URL": "https://nexus.example",
+            "NEXUS_RUNNER_ID": "node",
+            "NEXUS_RUNNER_TOKEN": "token",
+            "NEXUS_RUNNER_ROOT": directory,
+        }, clear=False), patch.dict(sys.modules, {"PIL": pil, "PIL.ImageGrab": image_grab}):
+            result = LocalRunner().capture_screenshot()
+        self.assertTrue(result["captured"])
+        self.assertEqual(result["width"], 2560)
+        self.assertEqual(base64.b64decode(result["image_base64"]), b"png-data")
+        image.thumbnail.assert_called_once_with((1920, 1080))
 
 
 if __name__ == "__main__":

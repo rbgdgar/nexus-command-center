@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import ctypes
+import io
 import json
 import os
 import platform
@@ -47,6 +49,12 @@ class LocalRunner:
     def _execute_and_report(self, job):
         try:
             result = self.execute(job["tool"], job.get("arguments") or {})
+            if job["tool"] == "capture_screenshot":
+                stored = self._request("POST", f"/api/runner/nodes/{self.node_id}/screenshot", {
+                    "job_id": job["id"], "image_base64": result.pop("image_base64"),
+                })
+                result["media_job"] = stored.get("id")
+                result["asset_url"] = stored.get("asset_url")
             succeeded = True
         except Exception as error:
             result = {"error": str(error)}
@@ -66,6 +74,7 @@ class LocalRunner:
             "speak_text": self.speak_text,
             "media_control": self.media_control,
             "launch_app": self.launch_app,
+            "capture_screenshot": self.capture_screenshot,
         }
         handler = handlers.get(tool)
         if not handler:
@@ -186,6 +195,20 @@ class LocalRunner:
             raise ValueError("Application is not configured in the local allowlist")
         process = subprocess.Popen(command, shell=False, cwd=str(self.root))
         return {"launched": True, "app_id": app_id, "pid": process.pid}
+
+    def capture_screenshot(self):
+        try:
+            from PIL import ImageGrab
+        except ImportError as error:
+            raise RuntimeError("Screenshot capture is unavailable; install requirements-runner.txt") from error
+        image = ImageGrab.grab(all_screens=True)
+        image.thumbnail((1920, 1080))
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG", optimize=True)
+        data = buffer.getvalue()
+        if not data or len(data) > 8_000_000:
+            raise ValueError("Screenshot exceeds the 8 MB runner limit")
+        return {"captured": True, "width": image.width, "height": image.height, "image_base64": base64.b64encode(data).decode()}
 
     @staticmethod
     def _load_app_allowlist():

@@ -94,6 +94,22 @@ class MediaService:
         task.add_done_callback(self._tasks.discard)
         return self.get_job(job_id) or {}
 
+    def store_runner_screenshot(self, data: bytes) -> dict:
+        if not data or len(data) > self.settings.media_max_image_bytes:
+            raise ValueError("Screenshot is empty or exceeds the protected image limit")
+        job_id = str(uuid.uuid4())
+        now = datetime.now(timezone.utc).isoformat()
+        asset_name = self._write_asset(job_id, "image/png", data)
+        with self._connection() as connection:
+            connection.execute(
+                """INSERT INTO media_jobs
+                   (id, kind, provider, model, prompt, status, asset_name, media_type,
+                    created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (job_id, "screenshot", "local-runner", "screen-capture", "Approved local screenshot",
+                 "completed", asset_name, "image/png", now, now),
+            )
+        return self.get_job(job_id) or {}
+
     async def _run_video(
         self, job_id: str, prompt: str, provider: str, model: str,
         duration: int, aspect_ratio: str,
