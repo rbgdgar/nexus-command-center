@@ -17,7 +17,10 @@ RUNNER_TOOLS = {
     "list_files": {"risk_level": "READ_ONLY", "description": "List files below the approved root"},
     "read_text_file": {"risk_level": "READ_ONLY", "description": "Read a non-secret text file below the approved root"},
     "create_text_file": {"risk_level": "SAFE_WRITE", "description": "Create a new text file below the approved root"},
+    "speak_text": {"risk_level": "SAFE_WRITE", "description": "Speak bounded text through the local system voice"},
 }
+
+MAX_SPEECH_CHARS = 2000
 
 
 class RunnerService:
@@ -87,6 +90,7 @@ class RunnerService:
         definition = RUNNER_TOOLS.get(tool)
         if not definition or tool not in node["capabilities"]:
             raise ValueError("Tool is not allowed for this runner")
+        arguments = self._validate_arguments(tool, arguments)
         encoded = json.dumps(arguments, default=str)
         if len(encoded) > 50000:
             raise ValueError("Runner arguments are too large")
@@ -101,6 +105,36 @@ class RunnerService:
                  datetime.now(timezone.utc).isoformat()),
             )
         return self.get_job(job_id) or {}
+
+    @staticmethod
+    def _validate_arguments(tool: str, arguments: dict) -> dict:
+        if not isinstance(arguments, dict):
+            raise ValueError("Runner arguments must be an object")
+        if tool != "speak_text":
+            return arguments
+        allowed = {"text", "rate", "volume", "voice_index"}
+        if set(arguments) - allowed:
+            raise ValueError("Speech arguments contain unsupported fields")
+        text = arguments.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_SPEECH_CHARS:
+            raise ValueError(f"Speech text must be 1-{MAX_SPEECH_CHARS} characters")
+        rate = arguments.get("rate", 170)
+        if isinstance(rate, bool) or not isinstance(rate, int) or not 120 <= rate <= 220:
+            raise ValueError("Speech rate must be an integer from 120 to 220")
+        volume = arguments.get("volume", 1.0)
+        if isinstance(volume, bool) or not isinstance(volume, (int, float)) or not 0 <= volume <= 1:
+            raise ValueError("Speech volume must be from 0 to 1")
+        voice_index = arguments.get("voice_index")
+        if (
+            voice_index is not None
+            and (isinstance(voice_index, bool) or not isinstance(voice_index, int)
+                 or not 0 <= voice_index <= 20)
+        ):
+            raise ValueError("Speech voice index must be an integer from 0 to 20")
+        normalized = {"text": text.strip(), "rate": rate, "volume": float(volume)}
+        if voice_index is not None:
+            normalized["voice_index"] = voice_index
+        return normalized
 
     def set_approval(self, job_id: str, approval_id: str):
         with self._connection() as connection:

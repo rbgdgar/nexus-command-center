@@ -60,6 +60,7 @@ class LocalRunner:
             "list_files": self.list_files,
             "read_text_file": self.read_text_file,
             "create_text_file": self.create_text_file,
+            "speak_text": self.speak_text,
         }
         handler = handlers.get(tool)
         if not handler:
@@ -108,6 +109,46 @@ class LocalRunner:
         with target.open("x", encoding="utf-8") as output:
             output.write(content)
         return {"created": str(target.relative_to(self.root)), "bytes": len(content.encode())}
+
+    def speak_text(self, text, rate=170, volume=1.0, voice_index=None):
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            raise ValueError("Speech text must be 1-2000 characters")
+        if isinstance(rate, bool) or not isinstance(rate, int) or not 120 <= rate <= 220:
+            raise ValueError("Speech rate must be an integer from 120 to 220")
+        if isinstance(volume, bool) or not isinstance(volume, (int, float)) or not 0 <= volume <= 1:
+            raise ValueError("Speech volume must be from 0 to 1")
+        if (
+            voice_index is not None
+            and (isinstance(voice_index, bool) or not isinstance(voice_index, int)
+                 or not 0 <= voice_index <= 20)
+        ):
+            raise ValueError("Speech voice index must be an integer from 0 to 20")
+        try:
+            import pyttsx3
+        except ImportError as error:
+            raise RuntimeError(
+                "Local speech is unavailable; install requirements-runner.txt"
+            ) from error
+        engine = pyttsx3.init()
+        try:
+            engine.setProperty("rate", rate)
+            engine.setProperty("volume", float(volume))
+            voices = engine.getProperty("voices") or []
+            if voice_index is not None:
+                if voice_index >= len(voices):
+                    raise ValueError("Requested speech voice is not installed")
+                engine.setProperty("voice", voices[voice_index].id)
+            engine.say(text.strip())
+            engine.runAndWait()
+        finally:
+            engine.stop()
+        return {
+            "spoken": True,
+            "characters": len(text.strip()),
+            "rate": rate,
+            "volume": float(volume),
+            "voice_index": voice_index,
+        }
 
     def _git(self, arguments):
         completed = subprocess.run(

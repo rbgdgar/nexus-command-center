@@ -1,16 +1,16 @@
 # NEXUS project status
 
-Last recorded: 2026-08-27
+Last recorded: 2026-08-28
 
 ## Current release
 
-NEXUS is at V2.2.0 on `main`; post-push Render verification is required:
+NEXUS is at V2.3.0 on `main`; post-push Render verification is required:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: V2.2 operational-hardening commit
-- Latest GitHub validation: successful run 33003893635
-- Local validation: 53 tests, backend compile/import, frontend lint/build all passed
+- Implementation baseline: V2.3 safe local speech milestone
+- Latest GitHub validation: V2.3 run pending push
+- Local validation: 56 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
@@ -23,12 +23,14 @@ NEXUS is at V2.2.0 on `main`; post-push Render verification is required:
   validation, allowlists, safety registration, bounded specialist runs.
 - V2.1: installable PWA shell, mobile layout, reconnect state, outbound-only
   local runner with fixed tools and approval-gated create-only file writes.
+- V2.2: operations matrix, capacity diagnostics, and runner/database/PWA recovery.
+- V2.3: bounded offline system speech through an approval-gated runner tool.
 
 ## Live verification evidence
 
-- Render `/api/config`: version `2.1.0`.
+- Render `/api/config`: version `2.2.0` before the V2.3 deployment.
 - Render `/ready`: `ready`.
-- Gemini chat: returned `NEXUS V2.1 AGENT ONLINE`.
+- Gemini chat completed successfully through the configured production route.
 - Gemini image understanding: returned a correct description of the repository
   hero image.
 - OpenAI Docs MCP: five tools discovered and `search_openai_docs` executed.

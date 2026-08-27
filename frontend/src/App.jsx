@@ -212,7 +212,17 @@ function App() {
     const form = new FormData(event.currentTarget);
     await runPageLoad("Queueing local runner job", async () => {
       let args = {};
-      try { args = JSON.parse(form.get("arguments") || "{}"); } catch { throw new Error("Arguments must be valid JSON"); }
+      if (form.get("tool") === "speak_text") {
+        args = {
+          text: String(form.get("speech_text") || "").trim(),
+          rate: Number(form.get("speech_rate") || 170),
+          volume: Number(form.get("speech_volume") || 1),
+        };
+        const voiceIndex = String(form.get("voice_index") || "").trim();
+        if (voiceIndex) args.voice_index = Number(voiceIndex);
+      } else {
+        try { args = JSON.parse(form.get("arguments") || "{}"); } catch { throw new Error("Arguments must be valid JSON"); }
+      }
       await requestJson("/api/runner/jobs", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ node_id: form.get("node_id"), tool: form.get("tool"), arguments: args }),
@@ -1174,6 +1184,7 @@ function OperationsPage({ data, onRefresh }) {
 }
 
 function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }) {
+  const [selectedTool, setSelectedTool] = useState("");
   return (
     <>
       <header className="header"><div><p className="eyebrow">OUTBOUND-ONLY MACHINE BRIDGE</p><h2>Local Runner</h2><p className="description">Run allow-listed jobs on your approved local root without exposing an inbound port.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh</button></header>
@@ -1187,10 +1198,15 @@ function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }
         <form className="media-form" onSubmit={onCreateJob}>
           <h3>Queue a job</h3>
           <select name="node_id" required defaultValue=""><option value="" disabled>Select runner</option>{data.nodes.map((node) => <option value={node.id} key={node.id}>{node.name}</option>)}</select>
-          <select name="tool" required defaultValue=""><option value="" disabled>Select tool</option>{data.tools.map((tool) => <option value={tool.name} key={tool.name}>{tool.name} · {tool.risk_level}</option>)}</select>
-          <textarea name="arguments" defaultValue="{}" aria-label="JSON arguments" />
+          <select name="tool" required value={selectedTool} onChange={(event) => setSelectedTool(event.target.value)}><option value="" disabled>Select tool</option>{data.tools.map((tool) => <option value={tool.name} key={tool.name}>{tool.name} · {tool.risk_level}</option>)}</select>
+          {selectedTool === "speak_text" ? <div className="runner-speech-fields">
+            <textarea name="speech_text" required maxLength="2000" placeholder="Text for the local machine to speak" />
+            <label>Rate <input name="speech_rate" type="number" min="120" max="220" defaultValue="170" /></label>
+            <label>Volume <input name="speech_volume" type="number" min="0" max="1" step="0.1" defaultValue="1" /></label>
+            <label>Voice index <input name="voice_index" type="number" min="0" max="20" placeholder="System default" /></label>
+          </div> : <textarea name="arguments" defaultValue="{}" aria-label="JSON arguments" />}
           <button disabled={!data.nodes.length}>Queue job</button>
-          <p>Safe writes appear in Activity for approval. Destructive tools do not exist in the runner.</p>
+          <p>Local speech and safe writes appear in Activity for approval. Destructive tools do not exist in the runner.</p>
         </form>
       </section>
       {pairing && <section className="runner-secret"><h3>Copy these values now</h3><p>This token cannot be shown again.</p><code>NEXUS_RUNNER_ID={pairing.node.id}</code><code>NEXUS_RUNNER_TOKEN={pairing.runner_token}</code><code>NEXUS_URL={window.location.origin}</code></section>}

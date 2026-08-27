@@ -39,3 +39,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Qwen3.8 local-model discovery plus capacity-aware setup diagnostics.
 - Authenticated PWA, SQLite backup recovery, and interrupted-runner recovery tests.
 - Original cinematic operations HUD inspired by synthetic-intelligence interfaces.
+
+## V2.3 - Safe local speech output (completed)
+
+- Approval-gated `speak_text` capability on the outbound-only local runner.
+- Offline `pyttsx3` system speech with bounded text, rate, volume, and voice selection.
+- Structured Command Center controls and runner-specific dependency installation.

@@ -406,6 +406,9 @@ nav button.active {
 .model-matrix .blocked { color: #e06678; }
 .model-matrix .setup_required { color: #e4bb62; }
 
+.runner-speech-fields { display: grid; gap: 10px; }
+.runner-speech-fields label { display: grid; gap: 6px; color: #78909e; font-size: 12px; }
+
 .panel-heading {
   padding: 20px 22px;
   border-bottom: 1px solid #202733;

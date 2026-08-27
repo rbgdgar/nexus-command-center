@@ -1,13 +1,17 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.2 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.3 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
 The V2.2 Operations Matrix reports which providers and services are ready,
 policy-blocked, or awaiting configuration instead of presenting every catalog
 entry as immediately usable.
+
+V2.3 adds approval-gated offline speech through the outbound local runner. Install
+`requirements-runner.txt` on the paired machine to use its system voices without
+sending response text to a cloud TTS service.
 
 ## Live deployment
 

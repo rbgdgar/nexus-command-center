@@ -8,10 +8,12 @@ initiates every HTTPS request; NEXUS never opens or connects to an inbound port.
 
 1. Open **Local Runner** in the hosted app and pair a machine.
 2. Copy the one-time runner ID and token immediately.
-3. In a local PowerShell terminal at the repository root, set the values only for
-   that process and choose the one approved root:
+3. Install optional runner capabilities, then in a local PowerShell terminal at
+   the repository root set the values only for that process and choose the one
+   approved root:
 
 ```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-runner.txt
 $env:NEXUS_URL = "https://nexus-command-center-r3h8.onrender.com"
 $env:NEXUS_RUNNER_ID = "<one-time node id>"
 $env:NEXUS_RUNNER_TOKEN = "<one-time runner token>"
@@ -26,7 +28,7 @@ pair a replacement node, and use the new credentials.
 ## Tool boundary
 
 The runner supports only `system_info`, `git_status`, `git_diff`, `list_files`,
-`read_text_file`, and `create_text_file`. It uses argument-array subprocess calls
+`read_text_file`, `create_text_file`, and `speak_text`. It uses argument-array subprocess calls
 with `shell=False` only for Git. Paths must remain below `NEXUS_RUNNER_ROOT` and
 secret, VCS, dependency, generated, runtime database, cache, and log locations
 are excluded.
@@ -35,6 +37,11 @@ are excluded.
 create-only mode, so it cannot replace an existing file. There are no delete,
 process-control, package-install, Git-write, Docker-write, Terraform, or arbitrary
 command operations.
+
+`speak_text` is also approval-gated. Text is limited to 2,000 characters, rate
+to 120-220 words per minute, volume to 0-1, and voice selection to an installed
+system voice index. Speech is generated locally through `pyttsx3`; text is not
+sent to a speech service and the tool never invokes a shell or creates audio files.
 
 Use `--once` for a single poll during diagnostics. The default loop waits ten
 seconds between polls and safely retries transient network failures.

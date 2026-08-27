@@ -2,9 +2,11 @@ import os
 import sqlite3
 import tempfile
 import unittest
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from backend.app.core.config import Settings
 from backend.app.runner.service import RunnerService
@@ -88,6 +90,31 @@ class RunnerServiceTests(unittest.TestCase):
         self.assertEqual(self.service.recover_stale_jobs(), 1)
         self.assertEqual(self.service.get_job(job["id"])["state"], "queued")
 
+    def test_speech_job_is_bounded_and_approval_gated(self):
+        pairing = self.service.pair("Speech runner", ["speak_text"])
+        job = self.service.create_job(
+            pairing["node"]["id"],
+            "speak_text",
+            {"text": "  NEXUS online  ", "rate": 180, "volume": 0.7},
+        )
+        self.assertEqual(job["state"], "approval_pending")
+        self.assertEqual(job["risk_level"], "SAFE_WRITE")
+        self.assertEqual(job["arguments"]["text"], "NEXUS online")
+        self.assertIsNone(self.service.poll(
+            pairing["node"]["id"], pairing["runner_token"],
+        ))
+        for arguments in (
+            {"text": ""},
+            {"text": "x" * 2001},
+            {"text": "hello", "rate": 500},
+            {"text": "hello", "volume": 2},
+            {"text": "hello", "command": "calc.exe"},
+        ):
+            with self.assertRaises(ValueError):
+                self.service.create_job(
+                    pairing["node"]["id"], "speak_text", arguments,
+                )
+
 
 class LocalRunnerTests(unittest.TestCase):
     def test_path_boundary_and_create_only(self):
@@ -106,6 +133,26 @@ class LocalRunnerTests(unittest.TestCase):
                 runner.read_text_file("../outside.txt")
             with self.assertRaises(ValueError):
                 runner.read_text_file(".env")
+
+    def test_speak_text_uses_local_engine_without_subprocess(self):
+        engine = MagicMock()
+        engine.getProperty.return_value = [SimpleNamespace(id="voice-0")]
+        pyttsx3 = SimpleNamespace(init=MagicMock(return_value=engine))
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "NEXUS_URL": "https://nexus.example",
+            "NEXUS_RUNNER_ID": "node",
+            "NEXUS_RUNNER_TOKEN": "token",
+            "NEXUS_RUNNER_ROOT": directory,
+        }, clear=False), patch.dict(sys.modules, {"pyttsx3": pyttsx3}):
+            result = LocalRunner().speak_text(
+                "NEXUS speech ready", rate=180, volume=0.6, voice_index=0,
+            )
+
+        self.assertTrue(result["spoken"])
+        engine.say.assert_called_once_with("NEXUS speech ready")
+        engine.runAndWait.assert_called_once_with()
+        engine.stop.assert_called_once_with()
+        engine.setProperty.assert_any_call("voice", "voice-0")
 
 
 if __name__ == "__main__":
