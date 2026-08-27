@@ -4,13 +4,13 @@ Last recorded: 2026-08-28
 
 ## Current release
 
-NEXUS is at V2.6.0 on `main`; post-push Render verification is required:
+NEXUS is at V2.7.0 on `main`; post-push Render verification is required:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: V2.6 durable chat-message actions milestone
-- Latest GitHub validation: V2.5 run pending completion; V2.6 pending push
-- Local validation: 71 tests, backend compile/import, frontend lint/build all passed
+- Implementation baseline: V2.7 fixed media and volume controls milestone
+- Latest GitHub validation: V2.5 passed; V2.6 pushed, validation pending final check
+- Local validation: 73 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
@@ -28,6 +28,7 @@ NEXUS is at V2.6.0 on `main`; post-push Render verification is required:
 - V2.4: explicitly enabled local wake-word detection with no audio retention or upload.
 - V2.5: authenticated provider-key verification with encrypted or session-only runtime linking.
 - V2.6: Delete, Pin, Add to Project, and preview-confirmed Integrate actions on chat messages.
+- V2.7: fixed approval-gated media and volume actions through the Windows local runner.
 
 ## Live verification evidence
 

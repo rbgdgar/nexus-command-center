@@ -18,9 +18,14 @@ RUNNER_TOOLS = {
     "read_text_file": {"risk_level": "READ_ONLY", "description": "Read a non-secret text file below the approved root"},
     "create_text_file": {"risk_level": "SAFE_WRITE", "description": "Create a new text file below the approved root"},
     "speak_text": {"risk_level": "SAFE_WRITE", "description": "Speak bounded text through the local system voice"},
+    "media_control": {"risk_level": "SAFE_WRITE", "description": "Send a fixed media or volume command to the local system"},
 }
 
 MAX_SPEECH_CHARS = 2000
+MEDIA_ACTIONS = {
+    "play_pause", "next_track", "previous_track", "stop",
+    "volume_mute", "volume_down", "volume_up",
+}
 
 
 class RunnerService:
@@ -110,6 +115,17 @@ class RunnerService:
     def _validate_arguments(tool: str, arguments: dict) -> dict:
         if not isinstance(arguments, dict):
             raise ValueError("Runner arguments must be an object")
+        if tool == "media_control":
+            allowed = {"action", "repeat"}
+            if set(arguments) - allowed:
+                raise ValueError("Media control arguments contain unsupported fields")
+            action = arguments.get("action")
+            if action not in MEDIA_ACTIONS:
+                raise ValueError("Media control action is not allow-listed")
+            repeat = arguments.get("repeat", 1)
+            if isinstance(repeat, bool) or not isinstance(repeat, int) or not 1 <= repeat <= 10:
+                raise ValueError("Media control repeat must be an integer from 1 to 10")
+            return {"action": action, "repeat": repeat}
         if tool != "speak_text":
             return arguments
         allowed = {"text", "rate", "volume", "voice_index"}

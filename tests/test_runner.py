@@ -115,6 +115,22 @@ class RunnerServiceTests(unittest.TestCase):
                     pairing["node"]["id"], "speak_text", arguments,
                 )
 
+    def test_media_control_job_is_fixed_and_approval_gated(self):
+        pairing = self.service.pair("Media runner", ["media_control"])
+        job = self.service.create_job(
+            pairing["node"]["id"], "media_control",
+            {"action": "volume_up", "repeat": 3},
+        )
+        self.assertEqual(job["state"], "approval_pending")
+        self.assertEqual(job["arguments"], {"action": "volume_up", "repeat": 3})
+        for arguments in (
+            {"action": "launch_anything"},
+            {"action": "volume_up", "repeat": 11},
+            {"action": "volume_up", "key": 65},
+        ):
+            with self.assertRaises(ValueError):
+                self.service.create_job(pairing["node"]["id"], "media_control", arguments)
+
 
 class LocalRunnerTests(unittest.TestCase):
     def test_path_boundary_and_create_only(self):
@@ -153,6 +169,22 @@ class LocalRunnerTests(unittest.TestCase):
         engine.runAndWait.assert_called_once_with()
         engine.stop.assert_called_once_with()
         engine.setProperty.assert_any_call("voice", "voice-0")
+
+    def test_media_control_sends_only_allowlisted_windows_key(self):
+        user32 = MagicMock()
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "NEXUS_URL": "https://nexus.example",
+            "NEXUS_RUNNER_ID": "node",
+            "NEXUS_RUNNER_TOKEN": "token",
+            "NEXUS_RUNNER_ROOT": directory,
+        }, clear=False), patch("scripts.nexus_runner.platform.system", return_value="Windows"), \
+                patch("scripts.nexus_runner.ctypes.windll", SimpleNamespace(user32=user32)):
+            result = LocalRunner().media_control("play_pause", repeat=2)
+
+        self.assertEqual(result, {"controlled": True, "action": "play_pause", "repeat": 2})
+        self.assertEqual(user32.keybd_event.call_count, 4)
+        user32.keybd_event.assert_any_call(0xB3, 0, 0, 0)
+        user32.keybd_event.assert_any_call(0xB3, 0, 0x0002, 0)
 
 
 if __name__ == "__main__":

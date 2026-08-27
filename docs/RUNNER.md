@@ -28,7 +28,7 @@ pair a replacement node, and use the new credentials.
 ## Tool boundary
 
 The runner supports only `system_info`, `git_status`, `git_diff`, `list_files`,
-`read_text_file`, `create_text_file`, and `speak_text`. It uses argument-array subprocess calls
+`read_text_file`, `create_text_file`, `speak_text`, and `media_control`. It uses argument-array subprocess calls
 with `shell=False` only for Git. Paths must remain below `NEXUS_RUNNER_ROOT` and
 secret, VCS, dependency, generated, runtime database, cache, and log locations
 are excluded.
@@ -42,6 +42,10 @@ command operations.
 to 120-220 words per minute, volume to 0-1, and voice selection to an installed
 system voice index. Speech is generated locally through `pyttsx3`; text is not
 sent to a speech service and the tool never invokes a shell or creates audio files.
+
+`media_control` is approval-gated and Windows-only. It accepts only play/pause,
+next, previous, stop, mute, volume down, and volume up. The repeat count is capped
+at ten; arbitrary keys, programs, and shell commands are rejected.
 
 Use `--once` for a single poll during diagnostics. The default loop waits ten
 seconds between polls and safely retries transient network failures.

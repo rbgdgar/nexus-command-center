@@ -65,3 +65,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Pins become durable long-term notes; project additions remain searchable across source reindexing.
 - Integration preview performs no provider request and shows provider, model, cost tier, instruction, and message size.
 - Final integration confirmation sends only to the selected configured model with tools disabled.
+
+## V2.7 - Fixed media and volume controls (completed)
+
+- Approval-gated local-runner operation for play/pause, next, previous, stop, mute, volume down, and volume up.
+- Fixed Windows media-key map with no arbitrary virtual-key or executable input.
+- Bounded repeat count and structured Command Center controls.

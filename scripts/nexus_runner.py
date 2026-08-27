@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import os
 import platform
@@ -61,6 +62,7 @@ class LocalRunner:
             "read_text_file": self.read_text_file,
             "create_text_file": self.create_text_file,
             "speak_text": self.speak_text,
+            "media_control": self.media_control,
         }
         handler = handlers.get(tool)
         if not handler:
@@ -149,6 +151,29 @@ class LocalRunner:
             "volume": float(volume),
             "voice_index": voice_index,
         }
+
+    def media_control(self, action, repeat=1):
+        media_keys = {
+            "next_track": 0xB0,
+            "previous_track": 0xB1,
+            "stop": 0xB2,
+            "play_pause": 0xB3,
+            "volume_mute": 0xAD,
+            "volume_down": 0xAE,
+            "volume_up": 0xAF,
+        }
+        if action not in media_keys:
+            raise ValueError("Media control action is not allow-listed")
+        if isinstance(repeat, bool) or not isinstance(repeat, int) or not 1 <= repeat <= 10:
+            raise ValueError("Media control repeat must be an integer from 1 to 10")
+        if platform.system() != "Windows":
+            raise RuntimeError("Media control currently requires a Windows local runner")
+        user32 = ctypes.windll.user32
+        virtual_key = media_keys[action]
+        for _ in range(repeat):
+            user32.keybd_event(virtual_key, 0, 0, 0)
+            user32.keybd_event(virtual_key, 0, 0x0002, 0)
+        return {"controlled": True, "action": action, "repeat": repeat}
 
     def _git(self, arguments):
         completed = subprocess.run(

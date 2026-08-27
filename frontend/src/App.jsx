@@ -252,6 +252,11 @@ function App() {
         };
         const voiceIndex = String(form.get("voice_index") || "").trim();
         if (voiceIndex) args.voice_index = Number(voiceIndex);
+      } else if (form.get("tool") === "media_control") {
+        args = {
+          action: String(form.get("media_action") || ""),
+          repeat: Number(form.get("media_repeat") || 1),
+        };
       } else {
         try { args = JSON.parse(form.get("arguments") || "{}"); } catch { throw new Error("Arguments must be valid JSON"); }
       }
@@ -1403,9 +1408,12 @@ function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }
             <label>Rate <input name="speech_rate" type="number" min="120" max="220" defaultValue="170" /></label>
             <label>Volume <input name="speech_volume" type="number" min="0" max="1" step="0.1" defaultValue="1" /></label>
             <label>Voice index <input name="voice_index" type="number" min="0" max="20" placeholder="System default" /></label>
+          </div> : selectedTool === "media_control" ? <div className="runner-speech-fields">
+            <label>Fixed media action <select name="media_action" defaultValue="play_pause"><option value="play_pause">Play / pause</option><option value="next_track">Next track</option><option value="previous_track">Previous track</option><option value="stop">Stop</option><option value="volume_mute">Mute / unmute</option><option value="volume_down">Volume down</option><option value="volume_up">Volume up</option></select></label>
+            <label>Repeat <input name="media_repeat" type="number" min="1" max="10" defaultValue="1" /></label>
           </div> : <textarea name="arguments" defaultValue="{}" aria-label="JSON arguments" />}
           <button disabled={!data.nodes.length}>Queue job</button>
-          <p>Local speech and safe writes appear in Activity for approval. Destructive tools do not exist in the runner.</p>
+          <p>Local speech, media controls, and safe writes appear in Activity for approval. Destructive tools do not exist in the runner.</p>
         </form>
       </section>
       {pairing && <section className="runner-secret"><h3>Copy these values now</h3><p>This token cannot be shown again.</p><code>NEXUS_RUNNER_ID={pairing.node.id}</code><code>NEXUS_RUNNER_TOKEN={pairing.runner_token}</code><code>NEXUS_URL={window.location.origin}</code></section>}
