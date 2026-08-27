@@ -45,3 +45,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Approval-gated `speak_text` capability on the outbound-only local runner.
 - Offline `pyttsx3` system speech with bounded text, rate, volume, and voice selection.
 - Structured Command Center controls and runner-specific dependency installation.
+
+## V2.4 - Offline wake-word companion (completed)
+
+- Explicitly enabled local 16 kHz microphone listener using openWakeWord ONNX.
+- Allow-listed pretrained phrases, bounded detection threshold, and activation cooldown.
+- No audio retention or upload; activation can only report an event or open a validated Command Center URL.

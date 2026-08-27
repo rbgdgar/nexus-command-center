@@ -6,7 +6,7 @@ deployable command center without giving up local control or safety gates.
 
 ## Where it is now
 
-- **Release:** V2.3.0
+- **Release:** V2.4.0
 - **Repository:** https://github.com/rbgdgar/nexus-command-center
 - **Online service:** https://nexus-command-center-r3h8.onrender.com/
 - **Primary online model:** Gemini free-tier route
@@ -26,6 +26,7 @@ deployable command center without giving up local control or safety gates.
 | V2.1 | PWA shell, mobile UX, outbound-only local runner, fixed tools, approval-gated file creation | Usable online and safely connected to a local machine |
 | V2.2 | Operations matrix, recovery tests, Qwen3.8 discovery, cinematic command UI | Honest service state and stronger recovery |
 | V2.3 | Approval-gated local speech through the outbound runner | Offline spoken responses without weakening machine boundaries |
+| V2.4 | Explicitly enabled openWakeWord companion | Offline activation without retaining or uploading microphone audio |
 
 ## Main capabilities
 

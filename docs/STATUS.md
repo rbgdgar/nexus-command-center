@@ -4,13 +4,13 @@ Last recorded: 2026-08-28
 
 ## Current release
 
-NEXUS is at V2.3.0 on `main`; post-push Render verification is required:
+NEXUS is at V2.4.0 on `main`; post-push Render verification is required:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: V2.3 safe local speech milestone
-- Latest GitHub validation: V2.3 run pending push
-- Local validation: 56 tests, backend compile/import, frontend lint/build all passed
+- Implementation baseline: V2.4 offline wake-word milestone
+- Latest GitHub validation: V2.4 run pending push
+- Local validation: 60 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
@@ -25,6 +25,7 @@ NEXUS is at V2.3.0 on `main`; post-push Render verification is required:
   local runner with fixed tools and approval-gated create-only file writes.
 - V2.2: operations matrix, capacity diagnostics, and runner/database/PWA recovery.
 - V2.3: bounded offline system speech through an approval-gated runner tool.
+- V2.4: explicitly enabled local wake-word detection with no audio retention or upload.
 
 ## Live verification evidence
 

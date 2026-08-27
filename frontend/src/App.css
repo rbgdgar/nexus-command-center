@@ -879,6 +879,30 @@ textarea:focus {
   margin-top: 20px;
 }
 
+.wakeword-card {
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid rgba(98, 211, 148, 0.28);
+  border-radius: 10px;
+  background: rgba(13, 28, 27, 0.72);
+}
+
+.wakeword-card > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.wakeword-card p {
+  margin: 12px 0;
+}
+
+.wakeword-card > code {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #8fe7bd;
+}
+
 .automation-form {
   display: grid;
   grid-template-columns: 1fr 2fr 1fr 1fr 1fr auto;

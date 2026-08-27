@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.3 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.4 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -12,6 +12,10 @@ entry as immediately usable.
 V2.3 adds approval-gated offline speech through the outbound local runner. Install
 `requirements-runner.txt` on the paired machine to use its system voices without
 sending response text to a cloud TTS service.
+
+V2.4 adds an optional offline wake-word companion. It must be launched with an
+explicit `--enable` flag, uses an allow-listed openWakeWord ONNX model, and does
+not retain or upload microphone frames. See [`docs/RUNNER.md`](docs/RUNNER.md).
 
 ## Live deployment
 

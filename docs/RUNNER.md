@@ -45,3 +45,21 @@ sent to a speech service and the tool never invokes a shell or creates audio fil
 
 Use `--once` for a single poll during diagnostics. The default loop waits ten
 seconds between polls and safely retries transient network failures.
+
+## Optional offline wake word
+
+The wake-word companion is a separate, local process. It does not start with
+NEXUS, install itself as a service, or listen unless `--enable` is present. Install
+the runner dependencies and download the selected official model once:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-runner.txt
+.\.venv\Scripts\python.exe scripts\nexus_wakeword.py --download-model
+.\.venv\Scripts\python.exe scripts\nexus_wakeword.py --enable --open-command-center
+```
+
+The default `hey_jarvis` detector runs locally through ONNX on 16 kHz mono PCM.
+NEXUS processes one 80 ms frame at a time, does not save frames, and does not
+upload audio. A detection only emits a JSON event; the optional browser action
+opens an HTTPS Command Center URL (or an HTTP loopback URL). It does not execute
+commands or bypass approvals. Use `Ctrl+C` to stop listening.
