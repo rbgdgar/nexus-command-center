@@ -195,7 +195,7 @@ class LocalRunnerTests(unittest.TestCase):
             "NEXUS_RUNNER_TOKEN": "token",
             "NEXUS_RUNNER_ROOT": directory,
         }, clear=False), patch("scripts.nexus_runner.platform.system", return_value="Windows"), \
-                patch("scripts.nexus_runner.ctypes.windll", SimpleNamespace(user32=user32)):
+                patch("scripts.nexus_runner.ctypes.windll", SimpleNamespace(user32=user32), create=True):
             result = LocalRunner().media_control("play_pause", repeat=2)
 
         self.assertEqual(result, {"controlled": True, "action": "play_pause", "repeat": 2})
