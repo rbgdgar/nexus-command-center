@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.7 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.8 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -30,6 +30,10 @@ V2.7 adds approval-gated media and volume controls to the Windows local runner.
 Only seven fixed actions are accepted, repeat counts are capped, and no arbitrary
 key, executable, or shell input can cross the runner boundary.
 
+V2.8 adds an approval-gated application launcher. The paired machine owns a
+small `NEXUS_RUNNER_APP_ALLOWLIST` of application IDs mapped to absolute argument
+arrays; NEXUS can submit only an ID, never a path or arbitrary arguments.
+
 ## Release history
 
 | Release | GitHub milestone | Primary outcome |
@@ -46,6 +50,7 @@ key, executable, or shell input can cross the runner boundary.
 | V2.5 | Provider Connections | UI credential verification, rotation, encrypted persistence, and immediate runtime linking |
 | V2.6 | Chat message actions | Delete, Pin, Add to Project, and preview-confirmed provider integration |
 | V2.7 | Media and volume controls | Fixed approval-gated Windows media-key operations through the local runner |
+| V2.8 | Allowlisted application launcher | Local-only configured application IDs with fixed argument arrays |
 
 ## Live deployment
 

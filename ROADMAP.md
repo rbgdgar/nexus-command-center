@@ -71,3 +71,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Approval-gated local-runner operation for play/pause, next, previous, stop, mute, volume down, and volume up.
 - Fixed Windows media-key map with no arbitrary virtual-key or executable input.
 - Bounded repeat count and structured Command Center controls.
+
+## V2.8 - Allowlisted application launcher (completed)
+
+- Approval-gated `launch_app` runner operation that accepts only a local application ID.
+- Paired-machine `NEXUS_RUNNER_APP_ALLOWLIST` maps IDs to existing absolute executable argument arrays.
+- No browser or server executable paths, arbitrary arguments, or shell execution.

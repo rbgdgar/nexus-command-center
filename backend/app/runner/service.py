@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -19,6 +20,7 @@ RUNNER_TOOLS = {
     "create_text_file": {"risk_level": "SAFE_WRITE", "description": "Create a new text file below the approved root"},
     "speak_text": {"risk_level": "SAFE_WRITE", "description": "Speak bounded text through the local system voice"},
     "media_control": {"risk_level": "SAFE_WRITE", "description": "Send a fixed media or volume command to the local system"},
+    "launch_app": {"risk_level": "SAFE_WRITE", "description": "Launch an application from the local runner allowlist"},
 }
 
 MAX_SPEECH_CHARS = 2000
@@ -26,6 +28,7 @@ MEDIA_ACTIONS = {
     "play_pause", "next_track", "previous_track", "stop",
     "volume_mute", "volume_down", "volume_up",
 }
+APP_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,49}$")
 
 
 class RunnerService:
@@ -126,6 +129,13 @@ class RunnerService:
             if isinstance(repeat, bool) or not isinstance(repeat, int) or not 1 <= repeat <= 10:
                 raise ValueError("Media control repeat must be an integer from 1 to 10")
             return {"action": action, "repeat": repeat}
+        if tool == "launch_app":
+            if set(arguments) != {"app_id"}:
+                raise ValueError("Application launch accepts only app_id")
+            app_id = arguments.get("app_id")
+            if not isinstance(app_id, str) or not APP_ID_PATTERN.fullmatch(app_id):
+                raise ValueError("Application ID must be a lowercase allowlist identifier")
+            return {"app_id": app_id}
         if tool != "speak_text":
             return arguments
         allowed = {"text", "rate", "volume", "voice_index"}

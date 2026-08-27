@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 import tempfile
@@ -131,6 +132,21 @@ class RunnerServiceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.service.create_job(pairing["node"]["id"], "media_control", arguments)
 
+    def test_application_launch_is_allowlist_id_only_and_approval_gated(self):
+        pairing = self.service.pair("Application runner", ["launch_app"])
+        job = self.service.create_job(
+            pairing["node"]["id"], "launch_app", {"app_id": "notepad"},
+        )
+        self.assertEqual(job["state"], "approval_pending")
+        self.assertEqual(job["arguments"], {"app_id": "notepad"})
+        for arguments in (
+            {"app_id": "Notepad"},
+            {"app_id": "notepad", "arguments": ["unsafe"]},
+            {"path": "C:/Windows/notepad.exe"},
+        ):
+            with self.assertRaises(ValueError):
+                self.service.create_job(pairing["node"]["id"], "launch_app", arguments)
+
 
 class LocalRunnerTests(unittest.TestCase):
     def test_path_boundary_and_create_only(self):
@@ -185,6 +201,27 @@ class LocalRunnerTests(unittest.TestCase):
         self.assertEqual(user32.keybd_event.call_count, 4)
         user32.keybd_event.assert_any_call(0xB3, 0, 0, 0)
         user32.keybd_event.assert_any_call(0xB3, 0, 0x0002, 0)
+
+    def test_application_launch_uses_local_allowlist_argument_array(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "demo.exe"
+            executable.touch()
+            environment = {
+                "NEXUS_URL": "https://nexus.example",
+                "NEXUS_RUNNER_ID": "node",
+                "NEXUS_RUNNER_TOKEN": "token",
+                "NEXUS_RUNNER_ROOT": directory,
+                "NEXUS_RUNNER_APP_ALLOWLIST": json.dumps({"demo": [str(executable), "--safe"]}),
+            }
+            process = SimpleNamespace(pid=4321)
+            with patch.dict(os.environ, environment, clear=False), \
+                    patch("scripts.nexus_runner.subprocess.Popen", return_value=process) as popen:
+                result = LocalRunner().launch_app("demo")
+            self.assertEqual(result, {"launched": True, "app_id": "demo", "pid": 4321})
+            popen.assert_called_once_with([str(executable), "--safe"], shell=False, cwd=directory)
+            with patch.dict(os.environ, environment, clear=False):
+                with self.assertRaises(ValueError):
+                    LocalRunner().launch_app("missing")
 
 
 if __name__ == "__main__":

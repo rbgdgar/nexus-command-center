@@ -7,6 +7,7 @@ import ctypes
 import json
 import os
 import platform
+import re
 import subprocess
 import time
 import urllib.error
@@ -27,6 +28,7 @@ class LocalRunner:
         self.node_id = os.environ.get("NEXUS_RUNNER_ID", "")
         self.token = os.environ.get("NEXUS_RUNNER_TOKEN", "")
         self.root = Path(os.environ.get("NEXUS_RUNNER_ROOT", ".")).resolve()
+        self.app_allowlist = self._load_app_allowlist()
         self._validate_configuration()
 
     def run(self, once=False, interval=10):
@@ -63,6 +65,7 @@ class LocalRunner:
             "create_text_file": self.create_text_file,
             "speak_text": self.speak_text,
             "media_control": self.media_control,
+            "launch_app": self.launch_app,
         }
         handler = handlers.get(tool)
         if not handler:
@@ -174,6 +177,39 @@ class LocalRunner:
             user32.keybd_event(virtual_key, 0, 0, 0)
             user32.keybd_event(virtual_key, 0, 0x0002, 0)
         return {"controlled": True, "action": action, "repeat": repeat}
+
+    def launch_app(self, app_id):
+        if not isinstance(app_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,49}", app_id):
+            raise ValueError("Application ID must be a lowercase allowlist identifier")
+        command = self.app_allowlist.get(app_id)
+        if not command:
+            raise ValueError("Application is not configured in the local allowlist")
+        process = subprocess.Popen(command, shell=False, cwd=str(self.root))
+        return {"launched": True, "app_id": app_id, "pid": process.pid}
+
+    @staticmethod
+    def _load_app_allowlist():
+        raw = os.environ.get("NEXUS_RUNNER_APP_ALLOWLIST", "{}").strip() or "{}"
+        try:
+            configured = json.loads(raw)
+        except json.JSONDecodeError as error:
+            raise ValueError("NEXUS_RUNNER_APP_ALLOWLIST must be valid JSON") from error
+        if not isinstance(configured, dict) or len(configured) > 20:
+            raise ValueError("Application allowlist must be an object with at most 20 entries")
+        normalized = {}
+        for app_id, command in configured.items():
+            if not isinstance(app_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,49}", app_id):
+                raise ValueError("Application allowlist contains an invalid ID")
+            if (
+                not isinstance(command, list) or not 1 <= len(command) <= 10
+                or any(not isinstance(item, str) or not item or len(item) > 500 for item in command)
+            ):
+                raise ValueError("Each application must be a bounded argument array")
+            executable = Path(command[0]).expanduser()
+            if not executable.is_absolute() or not executable.is_file():
+                raise ValueError(f"Application executable for {app_id} must be an existing absolute file")
+            normalized[app_id] = [str(executable), *command[1:]]
+        return normalized
 
     def _git(self, arguments):
         completed = subprocess.run(

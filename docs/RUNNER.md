@@ -47,6 +47,15 @@ sent to a speech service and the tool never invokes a shell or creates audio fil
 next, previous, stop, mute, volume down, and volume up. The repeat count is capped
 at ten; arbitrary keys, programs, and shell commands are rejected.
 
+`launch_app` is approval-gated. Configure it locally, for example:
+
+```powershell
+$env:NEXUS_RUNNER_APP_ALLOWLIST = '{"notepad":["C:\\Windows\\System32\\notepad.exe"]}'
+```
+
+NEXUS transmits only `notepad`; the runner rejects executable paths, extra
+arguments, unknown IDs, non-absolute targets, and missing executable files.
+
 Use `--once` for a single poll during diagnostics. The default loop waits ten
 seconds between polls and safely retries transient network failures.
 

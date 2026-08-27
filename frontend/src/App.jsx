@@ -257,6 +257,8 @@ function App() {
           action: String(form.get("media_action") || ""),
           repeat: Number(form.get("media_repeat") || 1),
         };
+      } else if (form.get("tool") === "launch_app") {
+        args = { app_id: String(form.get("app_id") || "").trim() };
       } else {
         try { args = JSON.parse(form.get("arguments") || "{}"); } catch { throw new Error("Arguments must be valid JSON"); }
       }
@@ -1411,6 +1413,9 @@ function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }
           </div> : selectedTool === "media_control" ? <div className="runner-speech-fields">
             <label>Fixed media action <select name="media_action" defaultValue="play_pause"><option value="play_pause">Play / pause</option><option value="next_track">Next track</option><option value="previous_track">Previous track</option><option value="stop">Stop</option><option value="volume_mute">Mute / unmute</option><option value="volume_down">Volume down</option><option value="volume_up">Volume up</option></select></label>
             <label>Repeat <input name="media_repeat" type="number" min="1" max="10" defaultValue="1" /></label>
+          </div> : selectedTool === "launch_app" ? <div className="runner-speech-fields">
+            <label>Allowlisted application ID <input name="app_id" required pattern="[a-z0-9][a-z0-9_-]{0,49}" placeholder="notepad" /></label>
+            <p>The ID must already exist in the paired machine's local allowlist. Paths and arguments cannot be submitted here.</p>
           </div> : <textarea name="arguments" defaultValue="{}" aria-label="JSON arguments" />}
           <button disabled={!data.nodes.length}>Queue job</button>
           <p>Local speech, media controls, and safe writes appear in Activity for approval. Destructive tools do not exist in the runner.</p>
