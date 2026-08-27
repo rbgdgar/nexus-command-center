@@ -1,7 +1,7 @@
 # NEXUS
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.4 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.5 includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
@@ -16,6 +16,26 @@ sending response text to a cloud TTS service.
 V2.4 adds an optional offline wake-word companion. It must be launched with an
 explicit `--enable` flag, uses an allow-listed openWakeWord ONNX model, and does
 not retain or upload microphone frames. See [`docs/RUNNER.md`](docs/RUNNER.md).
+
+V2.5 adds authenticated manual Provider Connections for Gemini, OpenRouter,
+Groq, OpenAI, Pollinations, and allow-listed compatible APIs. Every key is tested
+with a read-only provider request, never echoed to the browser, and either kept
+session-only or encrypted at rest with an operator-managed Fernet key.
+
+## Release history
+
+| Release | GitHub milestone | Primary outcome |
+| --- | --- | --- |
+| Foundation | Initial local agent through secure web deployment | FastAPI/React command center, Ollama, conversations, memory, retrieval, approvals, voice, automations, specialists, and Render deployment |
+| V1.7 | Production foundation | CI, readiness, request tracing, security headers, and deployment operations |
+| V1.8 | Secure multi-model gateway | Gemini, Ollama, OpenRouter, Groq, OpenAI-compatible routing, fallback, and paid-model policy |
+| V1.9 | Multimodal media | Protected image understanding plus pluggable image and video workflows |
+| V2.0 | Remote MCP runtime | Allow-listed Streamable HTTP MCP tools and bounded specialist execution |
+| V2.1 | Real-world client | Installable PWA and outbound-only approval-gated local runner |
+| V2.2 | Operational hardening | Operations Matrix, capacity diagnostics, Qwen3.8 discovery, and recovery testing |
+| V2.3 | Safe local speech | Approval-gated offline system speech through `pyttsx3` |
+| V2.4 | Offline wake word | Explicitly enabled openWakeWord ONNX companion with no audio retention or upload |
+| V2.5 | Provider Connections | UI credential verification, rotation, encrypted persistence, and immediate runtime linking |
 
 ## Live deployment
 
@@ -94,6 +114,18 @@ Ollama remains the no-API-cost local option. Current OpenAI models are listed bu
 cannot run unless `NEXUS_ALLOW_PAID_MODELS=true` is explicitly configured.
 Provider setup, cost policy, and current source references are documented in
 [`docs/MODELS.md`](docs/MODELS.md).
+
+The authenticated **Provider Connections** page can verify and link credentials
+without restarting NEXUS. Set `NEXUS_ACCESS_TOKEN` before enabling UI writes. For
+durable connections, generate a Fernet key once and store it as
+`NEXUS_PROVIDER_SECRET_ENCRYPTION_KEY` in the local or cloud secret manager:
+
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Never rotate that encryption key until UI-managed provider credentials have been
+disconnected or re-entered; losing it makes their encrypted database values unreadable.
 
 For local inference, `qwen3:4b` remains the practical default on ordinary PCs.
 Qwen3.8 27B can be installed with `ollama pull qwen3.8:27b`, but its 18 GB model

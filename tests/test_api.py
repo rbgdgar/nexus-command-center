@@ -9,7 +9,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
-            base_url="http://testserver",
+            base_url="https://testserver",
         )
 
     async def asyncTearDown(self):
@@ -21,7 +21,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.4.0", "status": "online"
+            "name": "NEXUS", "version": "2.5.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -76,6 +76,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "/api/media/jobs": "jobs",
             "/api/runner": "nodes",
             "/api/operations": "services",
+            "/api/provider-connections": "providers",
         }
 
         for path, key in contracts.items():
@@ -98,7 +99,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.json()["version"], "2.4.0")
+        self.assertEqual(allowed.json()["version"], "2.5.0")
         self.assertIn(allowed.json()["state"], {"operational", "attention"})
         pwa = next(
             item for item in allowed.json()["services"]
@@ -127,6 +128,15 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "/api/runner/nodes/missing/poll",
             headers={"Authorization": "Bearer invalid-runner-token"},
         )
+        original_access_token = settings.access_token
+        settings.access_token = None
+        try:
+            provider_write_without_access_control = await self.client.put(
+                "/api/provider-connections/gemini",
+                json={"api_key": "not-a-real-key"},
+            )
+        finally:
+            settings.access_token = original_access_token
 
         self.assertEqual(invalid_memory.status_code, 400)
         self.assertEqual(invalid_memory.json()["detail"], "Invalid memory category")
@@ -136,6 +146,43 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(invalid_image.status_code, 400)
         self.assertEqual(invalid_runner.status_code, 401)
         self.assertEqual(invalid_runner.json()["detail"], "Invalid runner credentials")
+        self.assertEqual(provider_write_without_access_control.status_code, 403)
+
+    async def test_provider_connection_rejects_unknown_provider_without_echoing_key(self):
+        original = settings.access_token
+        settings.access_token = "provider-admin-token"
+        try:
+            response = await self.client.put(
+                "/api/provider-connections/unknown",
+                headers={"Authorization": "Bearer provider-admin-token"},
+                json={"api_key": "never-echo-this-secret"},
+            )
+        finally:
+            settings.access_token = original
+
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn("never-echo-this-secret", response.text)
+
+    async def test_provider_secret_requires_https_or_loopback(self):
+        original = settings.access_token
+        settings.access_token = "provider-admin-token"
+        insecure_client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://remote.example",
+        )
+        try:
+            response = await insecure_client.put(
+                "/api/provider-connections/gemini",
+                headers={"Authorization": "Bearer provider-admin-token"},
+                json={"api_key": "never-send-over-http"},
+            )
+        finally:
+            await insecure_client.aclose()
+            settings.access_token = original
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("HTTPS", response.json()["detail"])
+        self.assertNotIn("never-send-over-http", response.text)
 
     async def test_missing_resources_return_not_found(self):
         responses = [

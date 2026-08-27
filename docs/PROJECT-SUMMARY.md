@@ -6,7 +6,7 @@ deployable command center without giving up local control or safety gates.
 
 ## Where it is now
 
-- **Release:** V2.4.0
+- **Release:** V2.5.0
 - **Repository:** https://github.com/rbgdgar/nexus-command-center
 - **Online service:** https://nexus-command-center-r3h8.onrender.com/
 - **Primary online model:** Gemini free-tier route
@@ -27,11 +27,12 @@ deployable command center without giving up local control or safety gates.
 | V2.2 | Operations matrix, recovery tests, Qwen3.8 discovery, cinematic command UI | Honest service state and stronger recovery |
 | V2.3 | Approval-gated local speech through the outbound runner | Offline spoken responses without weakening machine boundaries |
 | V2.4 | Explicitly enabled openWakeWord companion | Offline activation without retaining or uploading microphone audio |
+| V2.5 | Authenticated Provider Connections | Verified API-key linking with encrypted or explicitly session-only storage |
 
 ## Main capabilities
 
 1. Chat, persistent conversations, long-term memory, project indexing, and retrieval.
-2. Model selection with free-first routing and explicit paid-model opt-in.
+2. Model selection with free-first routing, explicit paid-model opt-in, and manual provider linking.
 3. Image-to-text understanding plus pluggable image and asynchronous video generation.
 4. MCP discovery and calls for allow-listed remote services, including OpenAI Docs.
 5. Five bounded specialist agents that remain inside NEXUS safety controls.

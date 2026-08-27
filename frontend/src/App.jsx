@@ -53,6 +53,7 @@ function App() {
   const [approvals, setApprovals] = useState([]);
   const [audit, setAudit] = useState([]);
   const [integrations, setIntegrations] = useState({ mcp: [], github: {} });
+  const [providerConnections, setProviderConnections] = useState({ providers: [], persistent_available: false, write_enabled: false });
   const [modelCatalog, setModelCatalog] = useState({ models: [] });
   const [operations, setOperations] = useState({ services: [], models: [], state: "attention" });
   const [selectedModel, setSelectedModel] = useState("");
@@ -148,6 +149,37 @@ function App() {
 
   async function loadIntegrations() {
     setIntegrations(await requestJson("/api/integrations"));
+  }
+
+  async function loadProviderConnections() {
+    setProviderConnections(await requestJson("/api/provider-connections"));
+  }
+
+  async function connectProvider(event, provider) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    await runPageLoad(`Verifying ${provider} connection`, async () => {
+      await requestJson(`/api/provider-connections/${encodeURIComponent(provider)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          api_key: form.get("api_key"),
+          model: form.get("model") || undefined,
+          base_url: form.get("base_url") || undefined,
+        }),
+      });
+      formElement.reset();
+      await Promise.all([loadProviderConnections(), loadModels(), loadMedia(), loadOperations()]);
+    });
+  }
+
+  async function disconnectProvider(provider) {
+    if (!window.confirm(`Disconnect ${provider}? The UI-managed credential will be forgotten.`)) return;
+    await runPageLoad(`Disconnecting ${provider}`, async () => {
+      await requestJson(`/api/provider-connections/${encodeURIComponent(provider)}`, { method: "DELETE" });
+      await Promise.all([loadProviderConnections(), loadModels(), loadMedia(), loadOperations()]);
+    });
   }
 
   async function refreshMcp(name) {
@@ -273,7 +305,7 @@ function App() {
     setAppError("");
     const results = await Promise.allSettled([
       loadSystem(), loadConversations(), loadMemories(), loadProjects(),
-      loadSafety(), loadIntegrations(), loadAgents(), loadAutomations(), loadModels(), loadMedia(), loadRunner(), loadOperations(),
+      loadSafety(), loadIntegrations(), loadProviderConnections(), loadAgents(), loadAutomations(), loadModels(), loadMedia(), loadRunner(), loadOperations(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length) {
@@ -610,6 +642,10 @@ function App() {
             onClick={() => openPage("integrations", loadIntegrations)}
           >Integrations</button>
           <button
+            className={activePage === "connections" ? "active" : ""}
+            onClick={() => openPage("connections", loadProviderConnections)}
+          >Provider Connections</button>
+          <button
             className={activePage === "voice" ? "active" : ""}
             onClick={() => openPage("voice")}
           >Voice Settings</button>
@@ -670,6 +706,8 @@ function App() {
           <ActivityPage approvals={approvals} audit={audit} onDecide={decideApproval} />
         ) : activePage === "integrations" ? (
           <IntegrationsPage integrations={integrations} onRefreshMcp={refreshMcp} />
+        ) : activePage === "connections" ? (
+          <ProviderConnectionsPage data={providerConnections} onConnect={connectProvider} onDisconnect={disconnectProvider} />
         ) : activePage === "agents" ? (
           <AgentsPage status={agentStatus} onRun={runSpecialist} onError={showError} />
         ) : activePage === "voice" ? (
@@ -985,6 +1023,38 @@ function IntegrationsPage({ integrations, onRefreshMcp }) {
         <article className="integration-card"><strong>GitHub</strong><span>{integrations.github?.configured ? "Configured" : "Not configured"}</span><p>{integrations.github?.repository || "Set NEXUS_GITHUB_REPOSITORY"}</p><code>{integrations.github?.authenticated ? "Authenticated read-only" : "Public read-only"}</code></article>
         {(integrations.mcp || []).map((server) => <article className="integration-card" key={server.name}><strong>{server.name}</strong><span>{server.status}</span><p>{server.transport} · {server.read_only ? "read-only" : "approval-gated writes"}</p><code>{server.endpoint}</code><p>{server.tool_count} allowed tools discovered{server.last_error ? ` · ${server.last_error}` : ""}</p><button className="page-action" onClick={() => onRefreshMcp(server.name)} disabled={!server.enabled || !server.auth_configured}>Discover tools</button></article>)}
         {(integrations.mcp || []).length === 0 && <article className="integration-card"><strong>MCP</strong><span>Not configured</span><p>Register servers with NEXUS_MCP_SERVERS.</p></article>}
+      </section>
+    </>
+  );
+}
+
+function ProviderConnectionsPage({ data, onConnect, onDisconnect }) {
+  return (
+    <>
+      <header className="header"><div><p className="eyebrow">MANUAL PROVIDER LINK</p><h2>Provider Connections</h2><p className="description">Paste a provider key, verify it through a real read-only API call, and make it immediately available to NEXUS.</p></div></header>
+      <section className={`connection-notice ${data.persistent_available ? "ready" : "attention"}`}>
+        <strong>{data.persistent_available ? "Encrypted persistence enabled" : "Session-only credential storage"}</strong>
+        <p>{data.persistent_available ? "UI-managed keys are encrypted before database storage." : "Set NEXUS_PROVIDER_SECRET_ENCRYPTION_KEY to retain UI-managed keys across server restarts."}</p>
+        {!data.write_enabled && <p>Set <code>NEXUS_ACCESS_TOKEN</code> before the Connect action is enabled.</p>}
+      </section>
+      <section className="provider-connection-grid">
+        {(data.providers || []).map((provider) => (
+          <article className={`provider-connection-card ${provider.configured ? "connected" : ""}`} key={provider.provider}>
+            <header><div><strong>{provider.label}</strong><span>{provider.capabilities.join(" · ")}</span></div><em>{provider.configured ? `Connected · ${provider.mode}` : "Not connected"}</em></header>
+            <p>{provider.configured ? `Credential ${provider.secret}${provider.verified_at ? ` · verified ${new Date(provider.verified_at).toLocaleString()}` : ""}` : "No provider secret is exposed to the browser."}</p>
+            <code>{provider.base_url || "Custom allow-listed HTTPS endpoint"}</code>
+            <form onSubmit={(event) => void onConnect(event, provider.provider)} autoComplete="off">
+              <input name="api_key" type="password" required minLength="8" maxLength="4096" placeholder={provider.configured ? "Paste replacement key to rotate" : "Paste API / secret key"} autoComplete="new-password" />
+              {provider.models.length > 0 ? <select name="model" defaultValue={provider.model || provider.models[0]}>{provider.models.map((model) => <option key={model} value={model}>{model}</option>)}</select> : provider.provider === "compatible" ? <input name="model" required maxLength="200" placeholder="Model ID" defaultValue={provider.model || ""} /> : null}
+              {provider.custom_endpoint && <input name="base_url" type="url" required placeholder="https://allow-listed.example/v1" defaultValue={provider.base_url || ""} />}
+              <button disabled={!data.write_enabled}>{provider.configured ? "Verify & rotate" : "Verify & connect"}</button>
+            </form>
+            <footer>
+              {provider.setup_url && <a href={provider.setup_url} target="_blank" rel="noreferrer">Get provider key</a>}
+              {provider.disconnectable && <button className="danger-link" onClick={() => void onDisconnect(provider.provider)}>Disconnect</button>}
+            </footer>
+          </article>
+        ))}
       </section>
     </>
   );

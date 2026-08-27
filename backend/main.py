@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from backend.app.agents.nexus import NexusAgent
 
@@ -56,6 +56,7 @@ from backend.app.models.catalog import ModelRegistry
 from backend.app.media.service import MediaService
 from backend.app.integrations.github import GitHubProvider
 from backend.app.integrations.mcp import mcp_adapter
+from backend.app.integrations.provider_connections import ProviderConnectionService
 from backend.app.integrations.infrastructure import infrastructure_status
 from backend.app.agents.specialists import get_specialist, list_specialist_agents
 from backend.app.voice.providers import (
@@ -72,7 +73,7 @@ from backend.app.runner.service import RUNNER_TOOLS, runner_service
 
 
 settings = get_settings()
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.5.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -95,6 +96,8 @@ initialize_database()
 initialize_memory()
 initialize_project_knowledge()
 initialize_safety()
+provider_connection_service = ProviderConnectionService(settings)
+provider_connection_service.initialize()
 media_service = MediaService(settings)
 media_service.initialize()
 runner_service.initialize()
@@ -238,6 +241,12 @@ class VideoGenerationRequest(BaseModel):
 
 class MCPToolRequest(BaseModel):
     arguments: dict = {}
+
+
+class ProviderConnectionRequest(BaseModel):
+    api_key: SecretStr
+    model: Optional[str] = None
+    base_url: Optional[str] = None
 
 
 class SpecialistRunRequest(BaseModel):
@@ -639,6 +648,60 @@ async def integrations():
         "mcp": mcp_adapter.status(),
         "github": github_provider.status(settings.github_repository),
     }
+
+
+@app.get("/api/provider-connections")
+async def provider_connections():
+    return provider_connection_service.public_status()
+
+
+@app.put("/api/provider-connections/{provider}")
+async def connect_provider(
+    provider: str, payload: ProviderConnectionRequest, request: Request
+):
+    if not settings.access_token:
+        raise HTTPException(
+            status_code=403,
+            detail="Set NEXUS_ACCESS_TOKEN before managing provider secrets in the UI",
+        )
+    loopback = request.url.hostname in {"localhost", "127.0.0.1", "::1"}
+    if request.url.scheme != "https" and not loopback:
+        raise HTTPException(
+            status_code=400,
+            detail="Provider secrets may be submitted only over HTTPS or loopback HTTP",
+        )
+    try:
+        result = await provider_connection_service.connect(
+            provider,
+            payload.api_key.get_secret_value(),
+            payload.model,
+            payload.base_url,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except RuntimeError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    log_event(
+        "provider_connection_verified",
+        provider=result["provider"],
+        storage_mode=result["mode"],
+    )
+    return result
+
+
+@app.delete("/api/provider-connections/{provider}")
+async def disconnect_provider(provider: str):
+    if not settings.access_token:
+        raise HTTPException(
+            status_code=403,
+            detail="Set NEXUS_ACCESS_TOKEN before managing provider secrets in the UI",
+        )
+    try:
+        result = provider_connection_service.disconnect(provider)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    log_event("provider_connection_removed", provider=result["provider"])
+    return result
 
 
 @app.post("/api/integrations/mcp/{server_name}/refresh")

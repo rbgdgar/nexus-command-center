@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     compatible_base_url: str | None = None
     compatible_label: str = "Compatible API"
     compatible_cost_tier: str = "unknown"
+    provider_secret_encryption_key: str | None = None
+    provider_allowed_hosts: str = ""
     model_fallback_enabled: bool = True
     model_fallbacks: str = "gemini,openrouter,groq"
     allow_paid_models: bool = False

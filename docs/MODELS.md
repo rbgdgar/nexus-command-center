@@ -26,6 +26,30 @@ explicitly allowed. Default requests may fall back only to configured and allowe
 providers. Choosing a model explicitly disables fallback so the requested model is
 never silently replaced.
 
+## Manual Provider Connections
+
+The authenticated Provider Connections page accepts keys for Gemini, OpenRouter,
+Groq, OpenAI, Pollinations, and a compatible API. Connect performs a read-only
+provider request before activating a credential. NEXUS never returns key values,
+stores them in browser storage, includes them in audit arguments, or logs provider
+response bodies.
+
+Set `NEXUS_ACCESS_TOKEN` to enable connection writes. Without
+`NEXUS_PROVIDER_SECRET_ENCRYPTION_KEY`, verified keys remain in server memory and
+are visibly labeled `session`; they disappear on restart. With a stable Fernet
+key, credentials are encrypted before SQLite/PostgreSQL storage and labeled
+`encrypted`. Generate the key once and place it only in the deployment secret manager:
+
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Known providers use fixed HTTPS endpoints. A compatible endpoint must be loopback
+or its hostname must appear in the comma-separated `NEXUS_PROVIDER_ALLOWED_HOSTS`
+setting, preventing the UI from becoming an unrestricted server-side request proxy.
+OpenAI keys may be connected and verified while paid model/media execution remains
+blocked unless `NEXUS_ALLOW_PAID_MODELS=true` is deliberately enabled.
+
 Current source references:
 
 - Gemini models and pricing: <https://ai.google.dev/gemini-api/docs/models> and

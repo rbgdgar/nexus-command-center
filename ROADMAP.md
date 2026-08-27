@@ -51,3 +51,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Explicitly enabled local 16 kHz microphone listener using openWakeWord ONNX.
 - Allow-listed pretrained phrases, bounded detection threshold, and activation cooldown.
 - No audio retention or upload; activation can only report an event or open a validated Command Center URL.
+
+## V2.5 - Manual provider connections (completed)
+
+- Authenticated UI connection forms for Gemini, OpenRouter, Groq, OpenAI, Pollinations, and compatible APIs.
+- Read-only credential verification with masked status, rotation, disconnect, and immediate runtime availability.
+- Fernet-encrypted database persistence when an operator secret is configured; otherwise explicitly session-only.
+- Compatible endpoints restricted to loopback or an operator-configured HTTPS host allowlist.
