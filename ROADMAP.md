@@ -100,3 +100,8 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 
 - Direct local GGUF inference uses only an existing absolute `llama-cli` executable and existing absolute `.gguf` model path.
 - Execution is a bounded fixed argument array with no shell, 120-second timeout, and no tool or vision support.
+
+## V2.13 - Windows tray companion states (completed)
+
+- Explicitly launched tray companion shows online, attention, or offline state from health and readiness checks.
+- It opens only a validated HTTPS or loopback Command Center URL and exposes no listener.
