@@ -6,6 +6,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Optional
+from xml.etree import ElementTree
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response, UploadFile
@@ -62,6 +63,7 @@ from backend.app.integrations.github import GitHubProvider
 from backend.app.integrations.mcp import mcp_adapter
 from backend.app.integrations.provider_connections import ProviderConnectionService
 from backend.app.integrations.infrastructure import infrastructure_status
+from backend.app.integrations.web_research import web_research_adapter
 from backend.app.agents.specialists import get_specialist, list_specialist_agents
 from backend.app.voice.providers import (
     DisabledSpeechToText,
@@ -77,7 +79,7 @@ from backend.app.runner.service import RUNNER_TOOLS, runner_service
 
 
 settings = get_settings()
-APP_VERSION = "2.9.0"
+APP_VERSION = "2.10.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -294,6 +296,11 @@ class RunnerResultRequest(BaseModel):
 class RunnerScreenshotRequest(BaseModel):
     job_id: str
     image_base64: str
+
+
+class ResearchRequest(BaseModel):
+    query: str
+    limit: int = 5
 
 
 @app.get("/")
@@ -896,6 +903,28 @@ async def agents():
         "agents": list_specialist_agents(),
         "infrastructure": infrastructure_status(),
     }
+
+
+@app.post("/api/research/search")
+async def structured_search(request: ResearchRequest):
+    try:
+        return await asyncio.to_thread(web_research_adapter.search, request.query, request.limit)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (httpx.HTTPError, ValueError) as error:
+        log_event("integration_failure", integration="web_search", error=str(error))
+        raise HTTPException(status_code=502, detail="Search provider unavailable") from error
+
+
+@app.post("/api/research/news")
+async def news_search(request: ResearchRequest):
+    try:
+        return await asyncio.to_thread(web_research_adapter.news, request.query, request.limit)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (httpx.HTTPError, ElementTree.ParseError) as error:
+        log_event("integration_failure", integration="news", error=str(error))
+        raise HTTPException(status_code=502, detail="News provider unavailable") from error
 
 
 @app.post("/api/agents/{agent_slug}/run")

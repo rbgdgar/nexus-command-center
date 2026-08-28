@@ -83,3 +83,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Approval-gated `capture_screenshot` runner operation with no user-supplied arguments.
 - Bounded PNG capture uploaded outbound only while its matching authenticated runner job is active.
 - Screenshots use existing protected Media Studio storage and authenticated asset delivery.
+
+## V2.10 - Structured search and news adapters (completed)
+
+- Read-only, bounded structured search through DuckDuckGo's public instant-answer API.
+- Read-only current-news summaries through Google News RSS, without article-page fetching.
+- HTTPS-only result URLs, no credential forwarding or query persistence, and a dedicated Research view.

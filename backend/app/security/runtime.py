@@ -28,6 +28,7 @@ from backend.app.integrations.infrastructure import (
 )
 from backend.app.automation.scheduler import automation_reminder
 from backend.app.runner.service import queue_runner_job
+from backend.app.integrations.web_research import structured_news_search, structured_web_search
 
 
 tool_registry = ToolRegistry()
@@ -71,6 +72,8 @@ _register(apply_terraform, "terraform", RiskLevel.PRIVILEGED, True, True)
 _register(destroy_terraform, "terraform", RiskLevel.DESTRUCTIVE, True, True)
 _register(automation_reminder, "automation")
 _register(queue_runner_job, "runner", RiskLevel.SAFE_WRITE, True, True)
+_register(structured_web_search, "research")
+_register(structured_news_search, "research")
 
 
 approval_manager = ApprovalManager(tool_registry)
