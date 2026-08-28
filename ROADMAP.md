@@ -95,3 +95,8 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - SMTP plain-text email to manually recorded, consent-bound contacts only.
 - A consent source, subject, timestamp, optional expiry, and immediate opt-out block are required safeguards.
 - Message preview plus a final approval are required before an outbound delivery attempt; audit history excludes message bodies.
+
+## V2.12 - Direct GGUF llama.cpp provider (completed)
+
+- Direct local GGUF inference uses only an existing absolute `llama-cli` executable and existing absolute `.gguf` model path.
+- Execution is a bounded fixed argument array with no shell, 120-second timeout, and no tool or vision support.

@@ -234,7 +234,9 @@ class NexusAgent:
 
         for _ in range(max_iterations):
             try:
-                response = await self.client.chat(messages, self.tools)
+                response = await self.client.chat(
+                    messages, [] if self.provider_name == "llama_cpp" else self.tools
+                )
             except Exception as error:
                 log_event("model_failure", provider=self.provider_name, model=self.model, error=str(error))
                 raise

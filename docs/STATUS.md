@@ -4,13 +4,13 @@ Last recorded: 2026-08-28
 
 ## Current release
 
-NEXUS is at V2.11.0 on `main`; post-push Render verification is required:
+NEXUS is at V2.12.0 on `main`; post-push Render verification is required:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: V2.11 confirmed consent-bound SMTP messaging milestone
-- Latest GitHub validation: V2.10 passed; V2.11 push pending workflow verification
-- Local validation: 82 tests, backend compile/import, frontend lint/build all passed
+- Implementation baseline: V2.12 direct local GGUF llama.cpp provider milestone
+- Latest GitHub validation: V2.10 passed; V2.11/V2.12 pushes pending workflow verification
+- Local validation: 84 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
@@ -33,6 +33,7 @@ NEXUS is at V2.11.0 on `main`; post-push Render verification is required:
 - V2.9: approval-gated screenshot capture and protected asset upload through the local runner.
 - V2.10: bounded, read-only structured public search and current-news adapters.
 - V2.11: consent-bound SMTP contact messaging with final approval before delivery.
+- V2.12: direct local GGUF llama.cpp inference with fixed no-shell subprocess arguments.
 
 ## Live verification evidence
 

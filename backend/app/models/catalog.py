@@ -7,6 +7,7 @@ import httpx
 from backend.app.core.config import Settings
 from backend.app.models.gemini import GeminiModel
 from backend.app.models.ollama import OllamaModel
+from backend.app.models.llama_cpp import LlamaCppModel
 from backend.app.models.openai_compatible import OpenAICompatibleModel
 from backend.app.models.router import FallbackChatModel
 
@@ -92,7 +93,14 @@ class ModelRegistry:
                 True,
                 cost_tier not in {"paid", "unknown"} or paid_allowed,
             ))
+        llama_ready = self._llama_cpp_ready()
+        llama_name = self.settings.llama_cpp_model_path.name if self.settings.llama_cpp_model_path else "configured.gguf"
+        profiles.append(ModelProfile("llama_cpp", llama_name, f"llama.cpp {llama_name}", "local", ("text",), llama_ready, True, "https://github.com/ggml-org/llama.cpp", "Direct local GGUF inference; tools and vision are disabled"))
         return profiles
+
+    def _llama_cpp_ready(self) -> bool:
+        executable, model = self.settings.llama_cpp_executable, self.settings.llama_cpp_model_path
+        return bool(self.settings.llama_cpp_enabled and executable and model and executable.is_absolute() and executable.is_file() and model.is_absolute() and model.is_file() and model.suffix.lower() == ".gguf")
 
     def public_catalog(self) -> dict:
         return {
@@ -188,6 +196,8 @@ class ModelRegistry:
             )
         if profile.provider == "ollama":
             return OllamaModel(profile.model, self.settings.ollama_url)
+        if profile.provider == "llama_cpp":
+            return LlamaCppModel(self.settings.llama_cpp_executable, self.settings.llama_cpp_model_path, self.settings.llama_cpp_context_size, self.settings.llama_cpp_threads)
         configurations = {
             "openrouter": (
                 self.settings.openrouter_base_url,
@@ -215,6 +225,7 @@ class ModelRegistry:
             "groq": self.settings.groq_model_name,
             "openai": self.settings.openai_model_name,
             "compatible": self.settings.compatible_model_name or "",
+            "llama_cpp": self.settings.llama_cpp_model_path.name if self.settings.llama_cpp_model_path else "configured.gguf",
         }
         if provider not in defaults:
             raise ValueError(f"Unsupported model provider: {provider}")

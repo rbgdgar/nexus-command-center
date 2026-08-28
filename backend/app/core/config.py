@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     model_fallbacks: str = "gemini,openrouter,groq"
     allow_paid_models: bool = False
     ollama_enabled: bool = False
+    llama_cpp_enabled: bool = False
+    llama_cpp_executable: Path | None = None
+    llama_cpp_model_path: Path | None = None
+    llama_cpp_context_size: int = 4096
+    llama_cpp_threads: int = 4
     public_url: str = "https://nexus-command-center-r3h8.onrender.com"
     pollinations_api_key: str | None = None
     pollinations_base_url: str = "https://gen.pollinations.ai"
