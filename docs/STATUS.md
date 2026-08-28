@@ -4,13 +4,13 @@ Last recorded: 2026-08-28
 
 ## Current release
 
-NEXUS is at V2.10.0 on `main`; post-push Render verification is required:
+NEXUS is at V2.11.0 on `main`; post-push Render verification is required:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: V2.10 structured search and news adapters milestone
-- Latest GitHub validation: V2.10 push pending workflow verification
-- Local validation: 79 tests, backend compile/import, frontend lint/build all passed
+- Implementation baseline: V2.11 confirmed consent-bound SMTP messaging milestone
+- Latest GitHub validation: V2.10 passed; V2.11 push pending workflow verification
+- Local validation: 82 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
@@ -32,6 +32,7 @@ NEXUS is at V2.10.0 on `main`; post-push Render verification is required:
 - V2.8: local-only configured application ID launcher with fixed argument arrays.
 - V2.9: approval-gated screenshot capture and protected asset upload through the local runner.
 - V2.10: bounded, read-only structured public search and current-news adapters.
+- V2.11: consent-bound SMTP contact messaging with final approval before delivery.
 
 ## Live verification evidence
 

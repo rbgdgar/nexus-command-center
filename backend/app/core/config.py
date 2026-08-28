@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     mcp_servers: str = '[{"name":"openai-docs","transport":"streamable_http","endpoint":"https://developers.openai.com/mcp","read_only":true,"allowed_tools":["search_openai_docs","list_openai_docs","fetch_openai_doc","list_api_endpoints","get_openapi_spec"]}]'
     github_token: str | None = None
     github_repository: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_address: str | None = None
+    smtp_starttls: bool = True
     voice_stt_provider: str = "browser"
     voice_tts_provider: str = "browser"
     voice_model: str = "base"

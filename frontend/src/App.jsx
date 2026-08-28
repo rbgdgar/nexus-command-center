@@ -63,6 +63,7 @@ function App() {
   const [runnerPairing, setRunnerPairing] = useState(null);
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
   const [research, setResearch] = useState(null);
+  const [contactData, setContactData] = useState({ contacts: [], messages: [], smtp_configured: false });
   const [recording, setRecording] = useState(false);
   const [voicePlayback, setVoicePlayback] = useState(false);
   const [automations, setAutomations] = useState([]);
@@ -233,6 +234,10 @@ function App() {
     setResearch(result);
   }
 
+  async function loadContacts() {
+    setContactData(await requestJson("/api/contacts"));
+  }
+
   async function pairRunner(event) {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -324,6 +329,7 @@ function App() {
     const results = await Promise.allSettled([
       loadSystem(), loadConversations(), loadMemories(), loadProjects(),
       loadSafety(), loadIntegrations(), loadProviderConnections(), loadAgents(), loadAutomations(), loadModels(), loadMedia(), loadRunner(), loadOperations(),
+      loadContacts(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length) {
@@ -700,6 +706,10 @@ function App() {
             className={activePage === "research" ? "active" : ""}
             onClick={() => openPage("research")}
           >Research</button>
+          <button
+            className={activePage === "contacts" ? "active" : ""}
+            onClick={() => openPage("contacts", loadContacts)}
+          >Contacts</button>
           <button onClick={() => openPage("command")}>System</button>
           <button
             className={activePage === "memory" ? "active" : ""}
@@ -784,6 +794,8 @@ function App() {
           <AgentsPage status={agentStatus} onRun={runSpecialist} onError={showError} />
         ) : activePage === "research" ? (
           <ResearchPage result={research} onSearch={runResearch} onError={showError} />
+        ) : activePage === "contacts" ? (
+          <ContactsPage data={contactData} onRefresh={loadContacts} onError={showError} />
         ) : activePage === "voice" ? (
           <VoiceSettings playback={voicePlayback} setPlayback={setVoicePlayback} />
         ) : activePage === "automations" ? (
@@ -1384,6 +1396,51 @@ function ProviderFields({ providers, kind }) {
   const [selection, setSelection] = useState(first ? `${first.provider}:${first.model}` : "");
   const [provider, ...modelParts] = selection.split(":");
   return <><select value={selection} onChange={(event) => setSelection(event.target.value)} disabled={!options.length}>{!options.length && <option value="">No configured provider</option>}{options.map((item) => <option key={`${item.provider}:${item.model}`} value={`${item.provider}:${item.model}`}>{item.provider} · {item.model} · {item.cost}</option>)}</select><input type="hidden" name="provider" value={provider} /><input type="hidden" name="model" value={modelParts.join(":")} /></>;
+}
+
+function ContactsPage({ data, onRefresh, onError }) {
+  const [selected, setSelected] = useState("");
+  const [preview, setPreview] = useState(null);
+
+  async function addContact(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    try {
+      const values = Object.fromEntries(form);
+      values.consented_at = new Date(values.consented_at).toISOString();
+      if (values.consent_expires_at) values.consent_expires_at = new Date(values.consent_expires_at).toISOString();
+      await requestJson("/api/contacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
+      event.currentTarget.reset(); await onRefresh();
+    } catch (error) { onError("Unable to save contact", error); }
+  }
+  async function compose(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    try {
+      const subject = String(form.get("subject") || "");
+      const body = String(form.get("body") || "");
+      const result = await requestJson(`/api/contacts/${selected}/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subject, body, confirmed: false }) });
+      setPreview({ ...result, draft: { subject, body } });
+    } catch (error) { onError("Unable to prepare email", error); }
+  }
+  async function requestApproval() {
+    if (!preview?.draft || !selected) return;
+    try {
+      await requestJson(`/api/contacts/${selected}/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...preview.draft, confirmed: true }) });
+      setPreview(null); await onRefresh();
+    } catch (error) { onError("Unable to request delivery approval", error); }
+  }
+  async function optOut() {
+    if (!selected || !window.confirm("Opt this contact out? Future sends will be blocked.")) return;
+    try { await requestJson(`/api/contacts/${selected}/opt-out`, { method: "POST" }); setSelected(""); await onRefresh(); } catch (error) { onError("Unable to opt out contact", error); }
+  }
+  return <>
+    <header className="header"><div><p className="eyebrow">CONSENT-BOUND MESSAGING</p><h2>Contacts & Email</h2><p className="description">Only documented opt-in contacts can receive a plain-text email, and every send needs final approval.</p></div></header>
+    {!data.smtp_configured && <p className="app-status error">SMTP is not configured. Add protected NEXUS_SMTP_HOST and NEXUS_SMTP_FROM_ADDRESS settings before approving a delivery.</p>}
+    <section className="media-grid"><form className="media-form" onSubmit={addContact}><h3>Add consented contact</h3><input name="name" required maxLength="100" placeholder="Name" /><input name="email" type="email" required maxLength="254" placeholder="Email" /><input name="consent_source" required maxLength="200" placeholder="Consent source (for example: signed form)" /><input name="consent_subject" required maxLength="300" placeholder="Permitted subject" /><input name="consented_at" type="datetime-local" required /><input name="consent_expires_at" type="datetime-local" /><button>Add opted-in contact</button></form><form className="media-form" onSubmit={(event) => void compose(event)}><h3>Prepare email</h3><select value={selected} required onChange={(event) => { setSelected(event.target.value); setPreview(null); }}><option value="" disabled>Select consented contact</option>{data.contacts.filter((contact) => contact.consent_state === "opted_in").map((contact) => <option key={contact.id} value={contact.id}>{contact.name} · {contact.email}</option>)}</select><input name="subject" required maxLength="160" placeholder="Subject" /><textarea name="body" required maxLength="5000" placeholder="Plain-text message" /><button disabled={!selected}>Preview send</button>{selected && <button type="button" className="danger-link" onClick={() => void optOut()}>Opt out selected contact</button>}</form></section>
+    {preview && <section className="media-jobs"><article><div><strong>Confirmation required</strong><span>{preview.provider}</span></div><p>To {preview.contact.name} · {preview.contact.email}</p><p>{preview.subject} · {preview.body_characters} characters</p><code>Consent: {preview.consent.source} · {preview.consent.subject}</code><button onClick={() => void requestApproval()}>Request final approval</button></article></section>}
+    <h3 className="section-title">Delivery history</h3><section className="media-jobs">{data.messages.map((message) => <article key={message.id}><div><strong>{message.subject}</strong><span>{message.state}</span></div><code>{message.created_at} · {message.body_characters} characters</code></article>)}{!data.messages.length && <p className="description">No delivery attempts.</p>}</section>
+  </>;
 }
 
 function ResearchPage({ result, onSearch, onError }) {

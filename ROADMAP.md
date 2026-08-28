@@ -89,3 +89,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Read-only, bounded structured search through DuckDuckGo's public instant-answer API.
 - Read-only current-news summaries through Google News RSS, without article-page fetching.
 - HTTPS-only result URLs, no credential forwarding or query persistence, and a dedicated Research view.
+
+## V2.11 - Confirmed contact and messaging integration (completed)
+
+- SMTP plain-text email to manually recorded, consent-bound contacts only.
+- A consent source, subject, timestamp, optional expiry, and immediate opt-out block are required safeguards.
+- Message preview plus a final approval are required before an outbound delivery attempt; audit history excludes message bodies.

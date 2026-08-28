@@ -64,6 +64,7 @@ from backend.app.integrations.mcp import mcp_adapter
 from backend.app.integrations.provider_connections import ProviderConnectionService
 from backend.app.integrations.infrastructure import infrastructure_status
 from backend.app.integrations.web_research import web_research_adapter
+from backend.app.integrations.contacts import contact_messaging_service
 from backend.app.agents.specialists import get_specialist, list_specialist_agents
 from backend.app.voice.providers import (
     DisabledSpeechToText,
@@ -79,7 +80,7 @@ from backend.app.runner.service import RUNNER_TOOLS, runner_service
 
 
 settings = get_settings()
-APP_VERSION = "2.10.0"
+APP_VERSION = "2.11.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -107,6 +108,7 @@ provider_connection_service.initialize()
 media_service = MediaService(settings)
 media_service.initialize()
 runner_service.initialize()
+contact_messaging_service.initialize()
 
 try:
     mcp_adapter.load_json(settings.mcp_servers)
@@ -301,6 +303,21 @@ class RunnerScreenshotRequest(BaseModel):
 class ResearchRequest(BaseModel):
     query: str
     limit: int = 5
+
+
+class ContactCreateRequest(BaseModel):
+    name: str
+    email: str
+    consent_source: str
+    consent_subject: str
+    consented_at: str
+    consent_expires_at: str | None = None
+
+
+class ContactMessageRequest(BaseModel):
+    subject: str
+    body: str
+    confirmed: bool = False
 
 
 @app.get("/")
@@ -925,6 +942,40 @@ async def news_search(request: ResearchRequest):
     except (httpx.HTTPError, ElementTree.ParseError) as error:
         log_event("integration_failure", integration="news", error=str(error))
         raise HTTPException(status_code=502, detail="News provider unavailable") from error
+
+
+@app.get("/api/contacts")
+async def contacts():
+    return {"contacts": contact_messaging_service.list_contacts(), "messages": contact_messaging_service.list_messages(), "smtp_configured": bool(settings.smtp_host and settings.smtp_from_address)}
+
+
+@app.post("/api/contacts", status_code=201)
+async def create_contact(request: ContactCreateRequest):
+    try:
+        return contact_messaging_service.create_contact(**request.model_dump())
+    except (ValueError, DatabaseIntegrityError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.post("/api/contacts/{contact_id}/opt-out")
+async def opt_out_contact(contact_id: str):
+    try:
+        return contact_messaging_service.opt_out(contact_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.post("/api/contacts/{contact_id}/messages")
+async def send_contact_message(contact_id: str, request: ContactMessageRequest):
+    try:
+        preview = contact_messaging_service.preview(contact_id, request.subject, request.body)
+        if not request.confirmed:
+            return preview
+        staged = contact_messaging_service.stage(contact_id, preview["subject"], request.body)
+        approval = approval_manager.execute_or_request("send_confirmed_email", {"message_id": staged["id"]})
+        return {**preview, "message_id": staged["id"], "approval": approval}
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @app.post("/api/agents/{agent_slug}/run")
