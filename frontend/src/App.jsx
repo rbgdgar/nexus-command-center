@@ -63,6 +63,7 @@ function App() {
   const [runnerPairing, setRunnerPairing] = useState(null);
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
   const [research, setResearch] = useState(null);
+  const [intentRoute, setIntentRoute] = useState(null);
   const [contactData, setContactData] = useState({ contacts: [], messages: [], smtp_configured: false });
   const [recording, setRecording] = useState(false);
   const [voicePlayback, setVoicePlayback] = useState(false);
@@ -233,6 +234,7 @@ function App() {
     });
     setResearch(result);
   }
+  async function previewIntent(message) { setIntentRoute(await requestJson("/api/intent-routing/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message }) })); }
 
   async function loadContacts() {
     setContactData(await requestJson("/api/contacts"));
@@ -706,6 +708,7 @@ function App() {
             className={activePage === "research" ? "active" : ""}
             onClick={() => openPage("research")}
           >Research</button>
+          <button className={activePage === "routing" ? "active" : ""} onClick={() => openPage("routing")}>Intent routing</button>
           <button
             className={activePage === "contacts" ? "active" : ""}
             onClick={() => openPage("contacts", loadContacts)}
@@ -794,6 +797,8 @@ function App() {
           <AgentsPage status={agentStatus} onRun={runSpecialist} onError={showError} />
         ) : activePage === "research" ? (
           <ResearchPage result={research} onSearch={runResearch} onError={showError} />
+        ) : activePage === "routing" ? (
+          <IntentRoutingPage route={intentRoute} onPreview={previewIntent} onError={showError} />
         ) : activePage === "contacts" ? (
           <ContactsPage data={contactData} onRefresh={loadContacts} onError={showError} />
         ) : activePage === "voice" ? (
@@ -1396,6 +1401,13 @@ function ProviderFields({ providers, kind }) {
   const [selection, setSelection] = useState(first ? `${first.provider}:${first.model}` : "");
   const [provider, ...modelParts] = selection.split(":");
   return <><select value={selection} onChange={(event) => setSelection(event.target.value)} disabled={!options.length}>{!options.length && <option value="">No configured provider</option>}{options.map((item) => <option key={`${item.provider}:${item.model}`} value={`${item.provider}:${item.model}`}>{item.provider} · {item.model} · {item.cost}</option>)}</select><input type="hidden" name="provider" value={provider} /><input type="hidden" name="model" value={modelParts.join(":")} /></>;
+}
+
+function IntentRoutingPage({ route, onPreview, onError }) {
+  const [message, setMessage] = useState("Search current news about local AI");
+  async function submit(event) { event.preventDefault(); try { await onPreview(message); } catch (error) { onError("Unable to preview route", error); } }
+  const nodes = route?.nodes || ["message", "intent_classifier", "safety_policy", "destination"];
+  return <><header className="header"><div><p className="eyebrow">EXPLAINABLE, NON-EXECUTING</p><h2>Intent routing</h2><p className="description">Preview how NEXUS will classify a request before any action is taken.</p></div></header><form className="media-form" onSubmit={submit}><textarea value={message} maxLength="2000" onChange={(event) => setMessage(event.target.value)} /><button>Preview route</button></form><section className="media-jobs"><article><div>{nodes.map((node, index) => <span key={node}>{index ? " → " : ""}<strong>{node.replaceAll("_", " ")}</strong></span>)}</div>{route && <><p>{route.detail}</p><code>{route.risk_level} · {route.approval_required ? "approval required" : "automatic read-only"}</code></>}</article></section></>;
 }
 
 function ContactsPage({ data, onRefresh, onError }) {

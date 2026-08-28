@@ -105,3 +105,7 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 
 - Explicitly launched tray companion shows online, attention, or offline state from health and readiness checks.
 - It opens only a validated HTTPS or loopback Command Center URL and exposes no listener.
+
+## V2.14 - Intent-routing visualization (completed)
+
+- Non-executing intent preview shows classifier, safety policy, destination, risk level, and approval boundary.

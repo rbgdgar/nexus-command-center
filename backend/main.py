@@ -77,10 +77,11 @@ from backend.app.automation.scheduler import JOB_TYPES, TaskScheduler
 from backend.app.core.logging import log_event
 from backend.app.database import DatabaseIntegrityError, database_connection
 from backend.app.runner.service import RUNNER_TOOLS, runner_service
+from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.13.0"
+APP_VERSION = "2.14.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -318,6 +319,9 @@ class ContactMessageRequest(BaseModel):
     subject: str
     body: str
     confirmed: bool = False
+
+class IntentRouteRequest(BaseModel):
+    message: str
 
 
 @app.get("/")
@@ -931,6 +935,13 @@ async def structured_search(request: ResearchRequest):
     except (httpx.HTTPError, ValueError) as error:
         log_event("integration_failure", integration="web_search", error=str(error))
         raise HTTPException(status_code=502, detail="Search provider unavailable") from error
+
+@app.post("/api/intent-routing/preview")
+async def intent_routing_preview(request: IntentRouteRequest):
+    try:
+        return preview_intent_route(request.message)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @app.post("/api/research/news")
