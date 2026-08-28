@@ -9,8 +9,8 @@ NEXUS is at V2.14.0 on `main`; post-push Render verification is required:
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
 - Implementation baseline: V2.14 explainable intent-routing visualization milestone
-- Latest GitHub validation: V2.14 passed (run 33184478115)
-- Local validation: 88 tests, backend compile/import, frontend lint/build all passed
+- Latest GitHub validation: operational smoke update passed (run 33188076693)
+- Local validation: 89 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
