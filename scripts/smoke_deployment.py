@@ -12,11 +12,14 @@ from urllib.request import Request, urlopen
 from dotenv import dotenv_values
 
 
-def request_json(base_url: str, path: str, token: str | None = None):
+def request_json(base_url: str, path: str, token: str | None = None, method: str = "GET", payload: dict | None = None):
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    request = Request(f"{base_url.rstrip('/')}{path}", headers=headers)
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    if data:
+        headers["Content-Type"] = "application/json"
+    request = Request(f"{base_url.rstrip('/')}{path}", headers=headers, method=method, data=data)
     try:
         with urlopen(request, timeout=90) as response:
             return response.status, json.loads(response.read())
@@ -73,12 +76,20 @@ def main() -> int:
     if token:
         authenticated_status, _ = request_json(args.base_url, "/api/system", token)
         operations_status, operations = request_json(args.base_url, "/api/operations", token)
+        models_status, models = request_json(args.base_url, "/api/models", token)
+        runner_status, runner = request_json(args.base_url, "/api/runner", token)
+        contacts_status, contacts = request_json(args.base_url, "/api/contacts", token)
+        route_status, route = request_json(args.base_url, "/api/intent-routing/preview", token, "POST", {"message": "search current news"})
         checks["authenticated_api"] = authenticated_status == 200
         checks["operations_matrix"] = (
             operations_status == 200
-            and operations.get("version") == "2.9.0"
+            and operations.get("version") == config.get("version")
             and isinstance(operations.get("services"), list)
         )
+        checks["model_catalog"] = models_status == 200 and isinstance(models.get("models"), list)
+        checks["runner_status"] = runner_status == 200 and isinstance(runner.get("tools"), list)
+        checks["contacts_status"] = contacts_status == 200 and isinstance(contacts.get("contacts"), list)
+        checks["intent_route"] = route_status == 200 and route.get("intent") == "research" and route.get("approval_required") is False
 
     print(json.dumps({"target": args.base_url, "checks": checks}, indent=2))
     return 0 if all(checks.values()) else 1

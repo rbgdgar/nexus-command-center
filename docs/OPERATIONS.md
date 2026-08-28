@@ -3,14 +3,17 @@
 ## Deployment
 
 Render deploys `main` automatically from `render.yaml`. Confirm `/health`, `/ready`,
-and `/api/config` after each deployment. Run the safe smoke test with:
+and `/api/config` after each deployment. The Cloud Run workflow runs the authenticated
+smoke test after a successful deploy; run the same safe check for Render with:
 
 ```powershell
 python scripts/smoke_deployment.py https://nexus-command-center-r3h8.onrender.com
 ```
 
 Set `NEXUS_ACCESS_TOKEN` only in the process environment to include the authenticated
-API check. The script never prints the token or private API response bodies.
+API check. It validates the Operations Matrix, model catalog, runner and contacts
+status, plus a non-executing intent-route preview. The script never prints the token
+or private API response bodies.
 
 ## Secret rotation
 

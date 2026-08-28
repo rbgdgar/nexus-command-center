@@ -44,6 +44,11 @@ class TrayCompanion:
     def open_command_center(self):
         webbrowser.open(self.url, new=2, autoraise=True)
 
+    def refresh_loop(self, update, stop_event, interval_seconds: float = 15):
+        while not stop_event.is_set():
+            update(self.status())
+            stop_event.wait(interval_seconds)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -60,11 +65,16 @@ def main() -> int:
     image = Image.new("RGB", (64, 64), "#101827")
     ImageDraw.Draw(image).ellipse((16, 16, 48, 48), fill="#36d399")
     icon = pystray.Icon("NEXUS", image, "NEXUS checking", menu=pystray.Menu(pystray.MenuItem("Open Command Center", lambda *_: companion.open_command_center()), pystray.MenuItem("Quit", lambda *_: icon.stop())))
-    def refresh():
-        status = companion.status()
+    def refresh(status):
         icon.title = f"{STATES[status.state]} · {status.detail}"
-    refresh()
-    threading.Timer(15, refresh).start()
+    stop_event = threading.Event()
+    worker = threading.Thread(target=companion.refresh_loop, args=(refresh, stop_event), daemon=True)
+    worker.start()
+    original_stop = icon.stop
+    def stop():
+        stop_event.set()
+        original_stop()
+    icon.stop = stop
     icon.run()
     return 0
 

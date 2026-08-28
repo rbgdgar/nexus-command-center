@@ -48,3 +48,8 @@ jobs:
 
       - name: Show service URL
         run: echo "${{ steps.deploy.outputs.url }}"
+
+      - name: Run authenticated deployment smoke test
+        env:
+          NEXUS_ACCESS_TOKEN: ${{ secrets.NEXUS_ACCESS_TOKEN }}
+        run: python scripts/smoke_deployment.py "${{ steps.deploy.outputs.url }}"
