@@ -80,6 +80,7 @@ def main() -> int:
         runner_status, runner = request_json(args.base_url, "/api/runner", token)
         contacts_status, contacts = request_json(args.base_url, "/api/contacts", token)
         route_status, route = request_json(args.base_url, "/api/intent-routing/preview", token, "POST", {"message": "search current news"})
+        plans_status, plans = request_json(args.base_url, "/api/orchestration/plans", token)
         checks["authenticated_api"] = authenticated_status == 200
         checks["operations_matrix"] = (
             operations_status == 200
@@ -90,6 +91,7 @@ def main() -> int:
         checks["runner_status"] = runner_status == 200 and isinstance(runner.get("tools"), list)
         checks["contacts_status"] = contacts_status == 200 and isinstance(contacts.get("contacts"), list)
         checks["intent_route"] = route_status == 200 and route.get("intent") == "research" and route.get("approval_required") is False
+        checks["orchestration_plans"] = plans_status == 200 and isinstance(plans.get("plans"), list)
 
     print(json.dumps({"target": args.base_url, "checks": checks}, indent=2))
     return 0 if all(checks.values()) else 1

@@ -53,6 +53,7 @@ class InfrastructureTests(unittest.TestCase):
         self.assertIn('\"/manifest.webmanifest\"', smoke)
         self.assertIn('\"/api/operations\"', smoke)
         self.assertIn('\"/api/intent-routing/preview\"', smoke)
+        self.assertIn('\"/api/orchestration/plans\"', smoke)
         self.assertIn('operations.get(\"version\") == config.get(\"version\")', smoke)
         self.assertNotIn("print(token", smoke)
 

@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, Field, SecretStr
 
 from backend.app.agents.nexus import NexusAgent
 
@@ -66,6 +66,7 @@ from backend.app.integrations.infrastructure import infrastructure_status
 from backend.app.integrations.web_research import web_research_adapter
 from backend.app.integrations.contacts import contact_messaging_service
 from backend.app.agents.specialists import get_specialist, list_specialist_agents
+from backend.app.agents.orchestration import orchestration_service
 from backend.app.voice.providers import (
     DisabledSpeechToText,
     DisabledTextToSpeech,
@@ -81,7 +82,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.14.0"
+APP_VERSION = "2.15.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -103,6 +104,7 @@ app.add_middleware(
 initialize_database()
 initialize_memory()
 initialize_project_knowledge()
+orchestration_service.initialize()
 initialize_safety()
 provider_connection_service = ProviderConnectionService(settings)
 provider_connection_service.initialize()
@@ -273,6 +275,17 @@ class SpecialistRunRequest(BaseModel):
     message: str
     provider: Optional[str] = None
     model: Optional[str] = None
+
+
+class OrchestrationPlanRequest(BaseModel):
+    objective: str
+    specialists: list[str] = Field(default_factory=list)
+    provider: Optional[str] = None
+    model: Optional[str] = None
+
+
+class OrchestrationExecuteRequest(BaseModel):
+    confirmed: bool = False
 
 
 class RunnerPairRequest(BaseModel):
@@ -924,6 +937,54 @@ async def agents():
         "agents": list_specialist_agents(),
         "infrastructure": infrastructure_status(),
     }
+
+
+@app.get("/api/orchestration/plans")
+async def orchestration_plans(limit: int = 20):
+    return {"plans": orchestration_service.list_plans(limit)}
+
+
+@app.post("/api/orchestration/plans", status_code=201)
+async def create_orchestration_plan(request: OrchestrationPlanRequest):
+    try:
+        profile = model_registry.select_profile(request.provider, request.model)
+        plan = orchestration_service.create_plan(
+            request.objective, request.specialists, profile.provider, profile.model,
+        )
+        if plan["risk_level"] == "SAFE_WRITE":
+            approval = approval_manager.execute_or_request(
+                "authorize_orchestration_plan", {"plan_id": plan["id"]},
+            )
+            plan = orchestration_service.mark_approval_pending(
+                plan["id"], approval["approval_id"],
+            )
+        return plan
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/api/orchestration/plans/{plan_id}")
+async def get_orchestration_plan(plan_id: str):
+    plan = orchestration_service.get_plan(plan_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Orchestration plan not found")
+    return plan
+
+
+@app.post("/api/orchestration/plans/{plan_id}/execute")
+async def execute_orchestration_plan(
+    plan_id: str, request: OrchestrationExecuteRequest,
+):
+    plan = orchestration_service.get_plan(plan_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Orchestration plan not found")
+    try:
+        model_client = model_registry.routed(plan["provider"], plan["model"])
+        return await orchestration_service.execute(
+            plan_id, model_client, request.confirmed,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @app.post("/api/research/search")

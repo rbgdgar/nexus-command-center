@@ -1,16 +1,16 @@
 # NEXUS project status
 
-Last recorded: 2026-08-28
+Last recorded: 2026-08-30
 
 ## Current release
 
-NEXUS is at V2.14.0 on `main`; post-push Render verification is required:
+NEXUS is at V2.15.0 on `main`; post-push Render verification is required:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: V2.14 explainable intent-routing visualization milestone
-- Latest GitHub validation: operational smoke update passed (run 33188076693)
-- Local validation: 89 tests, backend compile/import, frontend lint/build all passed
+- Implementation baseline: V2.15 bounded multi-agent orchestration milestone
+- Latest pre-V2.15 GitHub validation: current V2.14 head passed (run 33188159867)
+- Local validation: 96 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
@@ -36,6 +36,7 @@ NEXUS is at V2.14.0 on `main`; post-push Render verification is required:
 - V2.12: direct local GGUF llama.cpp inference with fixed no-shell subprocess arguments.
 - V2.13: explicitly launched Windows tray companion with online, attention, and offline states.
 - V2.14: non-executing intent-routing visualization with safety and approval boundaries.
+- V2.15: preview-confirmed, bounded multi-agent plans with no tools or recursive delegation.
 
 ## Live verification evidence
 
@@ -71,7 +72,7 @@ NEXUS is at V2.14.0 on `main`; post-push Render verification is required:
 ## Resume checklist for the next Codex run
 
 1. Read this file, `ROADMAP.md`, `AGENTS.md`, and `git status` before editing.
-2. Treat `be9c3b0` as the current baseline; do not redo V1.7-V2.1.
+2. Treat the V2.15 milestone commit on `main` as the current baseline; do not redo completed milestones.
 3. Preserve one milestone per commit and run the required validation gate.
 4. If enabling providers, add secrets only through Render/GitHub secret managers;
    never commit `.env`, deployment files, tokens, or API keys.

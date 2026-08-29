@@ -109,3 +109,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 ## V2.14 - Intent-routing visualization (completed)
 
 - Non-executing intent preview shows classifier, safety policy, destination, risk level, and approval boundary.
+
+## V2.15 - Bounded multi-agent orchestration (completed)
+
+- Server-stored execution plans preview the exact registered specialists, provider, model, risk, and limits before any model call.
+- Up to four specialists run with one provider call each plus one final synthesis call, a 90-second overall timeout, empty tool lists, and recursive delegation disabled.
+- Destructive objectives remain blocked; safe-write objectives must pass through the existing approval queue before analysis can run.
+- Completed plans retain per-specialist contributions and failures with a consolidated execution summary.

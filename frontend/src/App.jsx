@@ -62,6 +62,7 @@ function App() {
   const [runnerData, setRunnerData] = useState({ nodes: [], jobs: [], tools: [] });
   const [runnerPairing, setRunnerPairing] = useState(null);
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
+  const [orchestrationPlan, setOrchestrationPlan] = useState(null);
   const [research, setResearch] = useState(null);
   const [intentRoute, setIntentRoute] = useState(null);
   const [contactData, setContactData] = useState({ contacts: [], messages: [], smtp_configured: false });
@@ -202,6 +203,33 @@ function App() {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, provider: provider || undefined, model: modelParts.join(":") || undefined }),
     });
+  }
+
+  async function previewOrchestration(objective, specialists) {
+    const [provider, ...modelParts] = selectedModel.split(":");
+    const plan = await requestJson("/api/orchestration/plans", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ objective, specialists, provider: provider || undefined, model: modelParts.join(":") || undefined }),
+    });
+    setOrchestrationPlan(plan);
+    return plan;
+  }
+
+  async function refreshOrchestration() {
+    if (!orchestrationPlan?.id) return null;
+    const plan = await requestJson(`/api/orchestration/plans/${orchestrationPlan.id}`);
+    setOrchestrationPlan(plan);
+    return plan;
+  }
+
+  async function executeOrchestration() {
+    if (!orchestrationPlan?.id) return null;
+    const plan = await requestJson(`/api/orchestration/plans/${orchestrationPlan.id}/execute`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmed: true }),
+    });
+    setOrchestrationPlan(plan);
+    return plan;
   }
 
   async function loadModels() {
@@ -705,6 +733,10 @@ function App() {
             onClick={() => openPage("agents", loadAgents)}
           >Agents</button>
           <button
+            className={activePage === "orchestration" ? "active" : ""}
+            onClick={() => openPage("orchestration", loadAgents)}
+          >Orchestration</button>
+          <button
             className={activePage === "research" ? "active" : ""}
             onClick={() => openPage("research")}
           >Research</button>
@@ -795,6 +827,19 @@ function App() {
           <ProviderConnectionsPage data={providerConnections} onConnect={connectProvider} onDisconnect={disconnectProvider} />
         ) : activePage === "agents" ? (
           <AgentsPage status={agentStatus} onRun={runSpecialist} onError={showError} />
+        ) : activePage === "orchestration" ? (
+          <OrchestrationPage
+            agents={agentStatus.agents || []}
+            plan={orchestrationPlan}
+            models={modelCatalog.models || []}
+            selectedModel={selectedModel}
+            setSelectedModel={setSelectedModel}
+            onPreview={previewOrchestration}
+            onRefresh={refreshOrchestration}
+            onExecute={executeOrchestration}
+            onOpenActivity={() => openPage("activity", loadSafety)}
+            onError={showError}
+          />
         ) : activePage === "research" ? (
           <ResearchPage result={research} onSearch={runResearch} onError={showError} />
         ) : activePage === "routing" ? (
@@ -1251,6 +1296,61 @@ function AgentsPage({ status, onRun, onError }) {
       </section>
     </>
   );
+}
+
+function OrchestrationPage({ agents, plan, models, selectedModel, setSelectedModel, onPreview, onRefresh, onExecute, onOpenActivity, onError }) {
+  const [objective, setObjective] = useState("Compare the repository architecture and propose a safe implementation plan with supporting evidence.");
+  const [selected, setSelected] = useState(["research", "developer"]);
+  const [working, setWorking] = useState("");
+  const availableModels = models.filter((model) => model.configured && model.allowed && model.capabilities?.includes("text"));
+
+  function toggle(slug) {
+    setSelected((current) => current.includes(slug) ? current.filter((item) => item !== slug) : current.length < 4 ? [...current, slug] : current);
+  }
+
+  async function preview(event) {
+    event.preventDefault();
+    setWorking("Creating immutable preview...");
+    try { await onPreview(objective, selected); }
+    catch (error) { onError("Unable to create orchestration plan", error); }
+    finally { setWorking(""); }
+  }
+
+  async function refresh() {
+    setWorking("Refreshing approval state...");
+    try { await onRefresh(); }
+    catch (error) { onError("Unable to refresh orchestration plan", error); }
+    finally { setWorking(""); }
+  }
+
+  async function execute() {
+    setWorking("Running bounded specialists...");
+    try { await onExecute(); }
+    catch (error) { onError("Unable to execute orchestration plan", error); }
+    finally { setWorking(""); }
+  }
+
+  const executable = plan && (plan.state === "previewed" || plan.state === "authorized") && plan.risk_level !== "DESTRUCTIVE";
+  return <>
+    <header className="header"><div><p className="eyebrow">BOUNDED MULTI-AGENT CONTROL</p><h2>Orchestration Plans</h2><p className="description">Preview an immutable plan, verify its safety boundary, then explicitly run up to four read-only specialists with no tools or recursive delegation.</p></div></header>
+    <form className="orchestration-form" onSubmit={preview}>
+      <textarea value={objective} maxLength="4000" onChange={(event) => setObjective(event.target.value)} required />
+      <select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)}>{availableModels.map((model) => <option key={model.id} value={model.id}>{model.label} · {model.cost_tier}</option>)}</select>
+      <fieldset><legend>Specialists · choose up to four</legend>{agents.map((agent) => <label key={agent.slug}><input type="checkbox" checked={selected.includes(agent.slug)} onChange={() => toggle(agent.slug)} /> {agent.name}</label>)}</fieldset>
+      <button disabled={Boolean(working)}>{working || "Preview plan"}</button>
+    </form>
+    {plan && <section className="orchestration-plan">
+      <header><div><strong>Plan {plan.id.slice(0, 8)}</strong><span>{plan.state.replaceAll("_", " ")}</span></div><code>{plan.risk_level} · {plan.provider}:{plan.model}</code></header>
+      <p>{plan.objective}</p>
+      <div className="plan-limits"><span>{plan.steps.length} steps</span><span>{plan.limits.max_provider_calls} calls max</span><span>{plan.limits.timeout_seconds}s timeout</span><span>tools blocked</span><span>recursion blocked</span></div>
+      <ol>{plan.steps.map((step) => <li key={step.specialist}><strong>{step.name}</strong><span>{step.risk_level} · analysis only</span><p>{step.instruction}</p></li>)}</ol>
+      {plan.state === "blocked" && <p className="app-status error">Destructive orchestration objectives are blocked by policy.</p>}
+      {plan.state === "approval_pending" && <div className="orchestration-actions"><button onClick={onOpenActivity}>Review approval</button><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh state</button></div>}
+      {executable && <div className="orchestration-actions"><button onClick={() => void execute()} disabled={Boolean(working)}>{working || "Confirm & execute plan"}</button></div>}
+      {plan.summary && <p className="orchestration-summary">{plan.summary}</p>}
+      {(plan.results || []).map((result) => <article className="orchestration-result" key={`${result.position}-${result.specialist}`}><header><strong>{result.name}</strong><span>{result.status}</span></header>{result.response && <pre>{result.response}</pre>}{result.error && <code>{result.error}</code>}</article>)}
+    </section>}
+  </>;
 }
 
 function VoiceSettings({ playback, setPlayback }) {

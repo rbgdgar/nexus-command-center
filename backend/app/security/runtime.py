@@ -30,6 +30,7 @@ from backend.app.automation.scheduler import automation_reminder
 from backend.app.runner.service import queue_runner_job
 from backend.app.integrations.web_research import structured_news_search, structured_web_search
 from backend.app.integrations.contacts import send_confirmed_email
+from backend.app.agents.orchestration import authorize_orchestration_plan
 
 
 tool_registry = ToolRegistry()
@@ -76,6 +77,7 @@ _register(queue_runner_job, "runner", RiskLevel.SAFE_WRITE, True, True)
 _register(structured_web_search, "research")
 _register(structured_news_search, "research")
 _register(send_confirmed_email, "messaging", RiskLevel.SAFE_WRITE, True, True)
+_register(authorize_orchestration_plan, "orchestration", RiskLevel.SAFE_WRITE, True, True)
 
 
 approval_manager = ApprovalManager(tool_registry)

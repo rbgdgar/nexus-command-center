@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 
 from backend.app.models.provider import ChatModelResponse
+from backend.app.agents.orchestration import orchestration_service
 from backend.main import app, model_registry, settings
 
 
@@ -24,7 +25,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.14.0", "status": "online"
+            "name": "NEXUS", "version": "2.15.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -80,6 +81,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "/api/runner": "nodes",
             "/api/operations": "services",
             "/api/provider-connections": "providers",
+            "/api/orchestration/plans": "plans",
         }
 
         for path, key in contracts.items():
@@ -102,7 +104,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.json()["version"], "2.14.0")
+        self.assertEqual(allowed.json()["version"], "2.15.0")
         self.assertIn(allowed.json()["state"], {"operational", "attention"})
         pwa = next(
             item for item in allowed.json()["services"]
@@ -246,6 +248,43 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json()["state"], "completed")
         self.assertEqual(client.chat.await_args.args[1], [])
         add_action.assert_called_once_with(7, "integrated", "gemini:gemini-test")
+
+    async def test_orchestration_preview_performs_no_model_call(self):
+        profile = SimpleNamespace(provider="gemini", model="gemini-test")
+        with (
+            patch.object(model_registry, "select_profile", return_value=profile),
+            patch.object(model_registry, "routed") as routed,
+        ):
+            response = await self.client.post("/api/orchestration/plans", json={
+                "objective": "Research repository architecture",
+                "specialists": ["research", "developer"],
+                "provider": "gemini",
+                "model": "gemini-test",
+            })
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["state"], "previewed")
+        self.assertTrue(all(not step["tools_allowed"] for step in response.json()["steps"]))
+        routed.assert_not_called()
+
+    async def test_orchestration_execution_calls_specialists_without_tools(self):
+        plan = orchestration_service.create_plan(
+            "Research repository evidence", ["research"], "gemini", "gemini-test",
+        )
+        client = SimpleNamespace(
+            provider_name="gemini", model="gemini-test",
+            chat=AsyncMock(return_value=ChatModelResponse(content="Bounded evidence")),
+        )
+        with patch.object(model_registry, "routed", return_value=client):
+            response = await self.client.post(
+                f"/api/orchestration/plans/{plan['id']}/execute",
+                json={"confirmed": True},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["state"], "completed")
+        self.assertEqual(client.chat.await_args.args[1], [])
+        self.assertEqual(client.chat.await_count, 2)
 
     async def test_missing_resources_return_not_found(self):
         responses = [
