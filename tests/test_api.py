@@ -25,7 +25,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.16.0", "status": "online"
+            "name": "NEXUS", "version": "2.17.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -104,7 +104,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.json()["version"], "2.16.0")
+        self.assertEqual(allowed.json()["version"], "2.17.0")
         self.assertIn(allowed.json()["state"], {"operational", "attention"})
         pwa = next(
             item for item in allowed.json()["services"]
@@ -305,6 +305,23 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("specialist_completed", response.text)
         self.assertNotIn(marker, response.text)
         self.assertNotIn("private model response", response.text)
+
+    async def test_queued_orchestration_can_be_cancelled_before_provider_work(self):
+        plan = orchestration_service.create_plan(
+            "Research cancellation handling", ["research"], "gemini", "gemini-test",
+        )
+        queued = orchestration_service.queue_execution(plan["id"], True)
+        self.assertEqual(queued["state"], "queued")
+
+        response = await self.client.post(
+            f"/api/orchestration/plans/{plan['id']}/cancel",
+        )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json()["state"], "cancelled")
+        self.assertFalse(response.json()["cancellable"])
+        events = orchestration_service.list_events(plan["id"])
+        self.assertEqual(events[-1]["event_type"], "execution_cancelled")
 
     async def test_missing_resources_return_not_found(self):
         responses = [

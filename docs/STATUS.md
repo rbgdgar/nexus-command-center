@@ -4,13 +4,13 @@ Last recorded: 2026-08-30
 
 ## Current release
 
-NEXUS is at V2.16.0 on `main`; post-push Render verification is required:
+NEXUS is at V2.17.0 on `main`; post-push Render verification is required:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: V2.16 live agent operations milestone
-- Latest pre-V2.16 GitHub validation: V2.15 passed (run 33276349723)
-- Local validation: 99 tests, backend compile/import, frontend lint/build all passed
+- Implementation baseline: V2.17 operator control and recovery milestone
+- Latest pre-V2.17 GitHub validation: V2.16 passed (run 33284212289)
+- Local validation: 103 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
@@ -38,10 +38,11 @@ NEXUS is at V2.16.0 on `main`; post-push Render verification is required:
 - V2.14: non-executing intent-routing visualization with safety and approval boundaries.
 - V2.15: preview-confirmed, bounded multi-agent plans with no tools or recursive delegation.
 - V2.16: authenticated live orchestration events with durable, redacted timelines.
+- V2.17: durable operator cancellation and bounded interrupted-run recovery.
 
 ## Live verification evidence
 
-- Render `/api/config`: version `2.15.0` after the V2.15 deployment; V2.16 requires post-push verification.
+- Render `/api/config`: version `2.16.0` after the V2.16 deployment; V2.17 requires post-push verification.
 - Render `/health`: `healthy`; `/ready`: `ready`.
 - Gemini chat completed successfully through the configured production route.
 - Gemini image understanding: returned a correct description of the repository
@@ -73,7 +74,7 @@ NEXUS is at V2.16.0 on `main`; post-push Render verification is required:
 ## Resume checklist for the next Codex run
 
 1. Read this file, `ROADMAP.md`, `AGENTS.md`, and `git status` before editing.
-2. Treat the V2.16 milestone commit on `main` as the current baseline; do not redo completed milestones.
+2. Treat the V2.17 milestone commit on `main` as the current baseline; do not redo completed milestones.
 3. Preserve one milestone per commit and run the required validation gate.
 4. If enabling providers, add secrets only through Render/GitHub secret managers;
    never commit `.env`, deployment files, tokens, or API keys.

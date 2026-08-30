@@ -272,6 +272,17 @@ function App() {
     return completed;
   }
 
+  async function cancelOrchestration() {
+    if (!orchestrationPlan?.id) return null;
+    const plan = await requestJson(`/api/orchestration/plans/${orchestrationPlan.id}/cancel`, {
+      method: "POST",
+    });
+    setOrchestrationPlan(plan);
+    const history = await requestJson(`/api/orchestration/plans/${plan.id}/events`);
+    setOrchestrationEvents(history.events || []);
+    return plan;
+  }
+
   async function loadModels() {
     const catalog = await requestJson("/api/models");
     setModelCatalog(catalog);
@@ -878,6 +889,7 @@ function App() {
             onPreview={previewOrchestration}
             onRefresh={refreshOrchestration}
             onExecute={executeOrchestration}
+            onCancel={cancelOrchestration}
             onOpenActivity={() => openPage("activity", loadSafety)}
             onError={showError}
           />
@@ -1339,7 +1351,7 @@ function AgentsPage({ status, onRun, onError }) {
   );
 }
 
-function OrchestrationPage({ agents, plan, events, models, selectedModel, setSelectedModel, onPreview, onRefresh, onExecute, onOpenActivity, onError }) {
+function OrchestrationPage({ agents, plan, events, models, selectedModel, setSelectedModel, onPreview, onRefresh, onExecute, onCancel, onOpenActivity, onError }) {
   const [objective, setObjective] = useState("Compare the repository architecture and propose a safe implementation plan with supporting evidence.");
   const [selected, setSelected] = useState(["research", "developer"]);
   const [working, setWorking] = useState("");
@@ -1371,6 +1383,13 @@ function OrchestrationPage({ agents, plan, events, models, selectedModel, setSel
     finally { setWorking(""); }
   }
 
+  async function cancel() {
+    setWorking("Stopping bounded execution...");
+    try { await onCancel(); }
+    catch (error) { onError("Unable to stop orchestration plan", error); }
+    finally { setWorking(""); }
+  }
+
   const executable = plan && (plan.state === "previewed" || plan.state === "authorized") && plan.risk_level !== "DESTRUCTIVE";
   return <>
     <header className="header"><div><p className="eyebrow">BOUNDED MULTI-AGENT CONTROL</p><h2>Orchestration Plans</h2><p className="description">Preview an immutable plan, verify its safety boundary, then explicitly run up to four read-only specialists with no tools or recursive delegation.</p></div></header>
@@ -1388,7 +1407,7 @@ function OrchestrationPage({ agents, plan, events, models, selectedModel, setSel
       {plan.state === "blocked" && <p className="app-status error">Destructive orchestration objectives are blocked by policy.</p>}
       {plan.state === "approval_pending" && <div className="orchestration-actions"><button onClick={onOpenActivity}>Review approval</button><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh state</button></div>}
       {executable && <div className="orchestration-actions"><button onClick={() => void execute()} disabled={Boolean(working)}>{working || "Confirm & execute plan"}</button></div>}
-      {["queued", "running"].includes(plan.state) && <div className="orchestration-actions"><span className="live-indicator">Live execution connected</span><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh snapshot</button></div>}
+      {["queued", "running", "cancellation_requested"].includes(plan.state) && <div className="orchestration-actions"><span className="live-indicator">{plan.state === "cancellation_requested" ? "Stop requested" : "Live execution connected"}</span><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh snapshot</button>{plan.cancellable && <button className="cancel-execution" onClick={() => void cancel()} disabled={working === "Stopping bounded execution..."}>Stop execution</button>}</div>}
       <h3>Live event timeline</h3>
       <div className="orchestration-events">{events.map((event) => <div key={event.id}><time>{new Date(event.timestamp).toLocaleTimeString()}</time><strong>{event.event_type.replaceAll("_", " ")}</strong><span>{event.specialist || event.state}</span><p>{event.detail}</p></div>)}</div>
       {plan.summary && <p className="orchestration-summary">{plan.summary}</p>}

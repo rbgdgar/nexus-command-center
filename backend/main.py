@@ -83,7 +83,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.16.0"
+APP_VERSION = "2.17.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -1004,6 +1004,16 @@ async def start_orchestration_plan(
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
+@app.post("/api/orchestration/plans/{plan_id}/cancel", status_code=202)
+async def cancel_orchestration_plan(plan_id: str):
+    if not orchestration_service.get_plan(plan_id):
+        raise HTTPException(status_code=404, detail="Orchestration plan not found")
+    try:
+        return orchestration_service.request_cancellation(plan_id)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
 @app.get("/api/orchestration/plans/{plan_id}/events")
 async def orchestration_plan_events(
     plan_id: str, after_id: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=200),
@@ -1269,6 +1279,7 @@ async def start_automation_scheduler():
 
 @app.on_event("shutdown")
 async def stop_automation_scheduler():
+    await orchestration_service.shutdown()
     await task_scheduler.stop()
 
 

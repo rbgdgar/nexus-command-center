@@ -99,6 +99,9 @@ def main() -> int:
         checks["intent_route"] = route_status == 200 and route.get("intent") == "research" and route.get("approval_required") is False
         checks["orchestration_plans"] = plans_status == 200 and isinstance(plans.get("plans"), list)
         checks["orchestration_events"] = events_status == 200 and isinstance(events.get("events"), list)
+        checks["orchestration_control"] = plans_status == 200 and all(
+            isinstance(item.get("cancellable"), bool) for item in plan_items
+        )
 
     print(json.dumps({"target": args.base_url, "checks": checks}, indent=2))
     return 0 if all(checks.values()) else 1

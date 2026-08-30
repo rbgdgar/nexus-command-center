@@ -122,3 +122,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Preview-confirmed plans can start once in the background while an authenticated event stream reports queued, running, specialist, synthesis, and terminal states.
 - The event timeline is durable across page refreshes and contains metadata only; objectives, prompts, responses, credentials, and raw exceptions are excluded.
 - The existing synchronous execution contract remains available, and all V2.15 provider-call, timeout, tool, recursion, approval, and destructive-action limits remain enforced.
+
+## V2.17 - Operator control and recovery (completed)
+
+- Authenticated operators can request an idempotent stop for queued or running orchestration plans without granting specialists any new capability.
+- Queued plans cancel before provider work begins; running plans stop through local task cancellation plus durable cooperative checks between bounded provider stages.
+- Interrupted active records close only after the fixed 90-second execution limit and a 30-second recovery grace window, with metadata-only recovery events.
+- Graceful application shutdown requests cancellation for active local runs, while destructive actions, tools, recursive delegation, approval rules, and provider-call limits remain unchanged.

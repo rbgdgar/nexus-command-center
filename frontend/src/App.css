@@ -1143,6 +1143,12 @@ textarea:focus {
 .orchestration-plan li { margin-bottom: 12px; }
 .orchestration-plan li span { display: block; font-size: 10px; text-transform: uppercase; }
 .orchestration-actions { justify-content: flex-end; }
+
+.orchestration-actions .cancel-execution {
+  border-color: #8f4747;
+  background: #2a1518;
+  color: #f0aaaa;
+}
 .orchestration-summary { border-left: 3px solid #62d394; padding-left: 12px; }
 .orchestration-result { border-top: 1px solid #202733; padding-top: 14px; }
 .orchestration-result pre { white-space: pre-wrap; color: #cdd4de; font: inherit; }

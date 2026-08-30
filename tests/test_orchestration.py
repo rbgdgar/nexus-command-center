@@ -1,7 +1,9 @@
 import asyncio
 import json
+import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from backend.app.agents.orchestration import OrchestrationService
@@ -120,6 +122,72 @@ class OrchestrationTests(unittest.IsolatedAsyncioTestCase):
         await task
         self.assertEqual(self.service.get_plan(plan["id"])["state"], "completed")
         self.assertTrue(all(tools == [] for _, tools in model.calls))
+
+    async def test_running_plan_can_be_cancelled_without_more_provider_calls(self):
+        plan = self.create(specialists=["research"])
+        model = BlockingModel()
+        self.service.start_execution(plan["id"], model, True)
+        task = self.service._tasks[plan["id"]]
+        await model.started.wait()
+
+        requested = self.service.request_cancellation(plan["id"])
+        self.assertEqual(requested["state"], "cancellation_requested")
+        await task
+
+        cancelled = self.service.get_plan(plan["id"])
+        self.assertEqual(cancelled["state"], "cancelled")
+        self.assertFalse(cancelled["cancellable"])
+        self.assertEqual(len(model.calls), 1)
+        event_types = [item["event_type"] for item in self.service.list_events(plan["id"])]
+        self.assertIn("cancellation_requested", event_types)
+        self.assertIn("execution_cancelled", event_types)
+
+    async def test_stale_running_plan_is_recovered_as_timed_out(self):
+        plan = self.create(specialists=["research"])
+        stale = (datetime.now(timezone.utc) - timedelta(minutes=3)).isoformat()
+        with self.service._connection() as connection:
+            connection.execute(
+                """UPDATE orchestration_plans
+                SET state = 'running', queued_at = ?, started_at = ? WHERE id = ?""",
+                (stale, stale, plan["id"]),
+            )
+
+        self.assertEqual(self.service.recover_stale_executions(), 1)
+        recovered = self.service.get_plan(plan["id"])
+        self.assertEqual(recovered["state"], "timed_out")
+        self.assertIn("recovery window", recovered["summary"])
+        self.assertIn(
+            "execution_recovered",
+            [item["event_type"] for item in self.service.list_events(plan["id"])],
+        )
+
+    async def test_initialize_migrates_v216_plan_table(self):
+        legacy_path = Path(self.temp_dir.name) / "legacy.db"
+        connection = sqlite3.connect(legacy_path)
+        try:
+            connection.execute(
+                """CREATE TABLE orchestration_plans (
+                    id TEXT PRIMARY KEY, objective TEXT NOT NULL,
+                    risk_level TEXT NOT NULL, state TEXT NOT NULL,
+                    provider TEXT NOT NULL, model TEXT NOT NULL,
+                    steps TEXT NOT NULL, limits TEXT NOT NULL,
+                    approval_id TEXT, results TEXT, summary TEXT,
+                    created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+                    started_at TEXT, completed_at TEXT
+                )"""
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        legacy_service = OrchestrationService(legacy_path)
+        legacy_service.initialize()
+        connection = sqlite3.connect(legacy_path)
+        try:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(orchestration_plans)")}
+        finally:
+            connection.close()
+        self.assertIn("queued_at", columns)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,8 @@ MAX_PLAN_STEPS = 4
 MAX_PROVIDER_CALLS = MAX_PLAN_STEPS + 1
 PLAN_TTL_MINUTES = 30
 EXECUTION_TIMEOUT_SECONDS = 90
+STALE_EXECUTION_GRACE_SECONDS = 30
+ACTIVE_STATES = {"queued", "running", "cancellation_requested"}
 TERMINAL_STATES = {
     "blocked", "completed", "completed_with_errors", "timed_out",
     "failed", "cancelled", "expired",
@@ -73,7 +75,7 @@ class OrchestrationService:
                     steps TEXT NOT NULL, limits TEXT NOT NULL,
                     approval_id TEXT, results TEXT, summary TEXT,
                     created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
-                    started_at TEXT, completed_at TEXT
+                    queued_at TEXT, started_at TEXT, completed_at TEXT
                 );
                 CREATE TABLE IF NOT EXISTS orchestration_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -85,6 +87,21 @@ class OrchestrationService:
                     ON orchestration_events (plan_id, id);
                 """
             )
+            if connection.dialect == "sqlite":
+                columns = {
+                    row["name"] for row in connection.execute(
+                        "PRAGMA table_info(orchestration_plans)"
+                    ).fetchall()
+                }
+                if "queued_at" not in columns:
+                    connection.execute(
+                        "ALTER TABLE orchestration_plans ADD COLUMN queued_at TEXT"
+                    )
+            else:
+                connection.execute(
+                    "ALTER TABLE orchestration_plans ADD COLUMN IF NOT EXISTS queued_at TEXT"
+                )
+        self.recover_stale_executions()
 
     @staticmethod
     def classify_risk(objective: str) -> str:
@@ -253,8 +270,9 @@ class OrchestrationService:
             raise ValueError(f"Plan cannot execute while state is {plan['state']}")
         with self._connection() as connection:
             cursor = connection.execute(
-                "UPDATE orchestration_plans SET state = 'queued' WHERE id = ? AND state = ?",
-                (plan_id, allowed_state),
+                """UPDATE orchestration_plans SET state = 'queued', queued_at = ?
+                WHERE id = ? AND state = ?""",
+                (_now().isoformat(), plan_id, allowed_state),
             )
             if cursor.rowcount != 1:
                 raise ValueError("Plan is already running or has been executed")
@@ -269,6 +287,97 @@ class OrchestrationService:
         self._tasks[plan_id] = task
         task.add_done_callback(lambda finished: self._task_finished(plan_id, finished))
         return plan
+
+    def request_cancellation(self, plan_id: str) -> dict[str, Any]:
+        plan = self.get_plan(plan_id)
+        if not plan:
+            raise ValueError("Orchestration plan not found")
+        if plan["state"] in {"cancelled", "cancellation_requested"}:
+            return plan
+        if plan["state"] not in {"queued", "running"}:
+            raise ValueError(f"Plan cannot be cancelled while state is {plan['state']}")
+
+        requested_at = _now().isoformat()
+        if plan["state"] == "queued":
+            with self._connection() as connection:
+                cursor = connection.execute(
+                    """UPDATE orchestration_plans
+                    SET state = 'cancelled', summary = ?, completed_at = ?
+                    WHERE id = ? AND state = 'queued'""",
+                    ("Execution was cancelled before it started.", requested_at, plan_id),
+                )
+            if cursor.rowcount != 1:
+                return self.request_cancellation(plan_id)
+            self._event(
+                plan_id, "cancellation_requested", "cancelled", None,
+                "Operator cancellation accepted before execution started",
+            )
+            self._event(
+                plan_id, "execution_cancelled", "cancelled", None,
+                "Execution cancelled before provider work started",
+            )
+        else:
+            with self._connection() as connection:
+                cursor = connection.execute(
+                    """UPDATE orchestration_plans SET state = 'cancellation_requested'
+                    WHERE id = ? AND state = 'running'""",
+                    (plan_id,),
+                )
+            if cursor.rowcount != 1:
+                return self.request_cancellation(plan_id)
+            self._event(
+                plan_id, "cancellation_requested", "cancellation_requested", None,
+                "Operator requested a bounded execution stop",
+            )
+
+        task = self._tasks.get(plan_id)
+        if task and not task.done():
+            task.cancel()
+        return self.get_plan(plan_id) or {}
+
+    def recover_stale_executions(self) -> int:
+        cutoff = (
+            _now() - timedelta(
+                seconds=EXECUTION_TIMEOUT_SECONDS + STALE_EXECUTION_GRACE_SECONDS,
+            )
+        ).isoformat()
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT id, state FROM orchestration_plans
+                WHERE state IN ('queued', 'running', 'cancellation_requested')
+                AND COALESCE(started_at, queued_at, created_at) <= ?""",
+                (cutoff,),
+            ).fetchall()
+        recovered = 0
+        for row in rows:
+            state = "cancelled" if row["state"] == "cancellation_requested" else "timed_out"
+            summary = (
+                "A previously requested cancellation was recovered after interruption."
+                if state == "cancelled"
+                else "An interrupted execution exceeded its bounded recovery window."
+            )
+            with self._connection() as connection:
+                cursor = connection.execute(
+                    """UPDATE orchestration_plans
+                    SET state = ?, summary = ?, completed_at = ?
+                    WHERE id = ? AND state = ?""",
+                    (state, summary, _now().isoformat(), row["id"], row["state"]),
+                )
+            if cursor.rowcount == 1:
+                recovered += 1
+                self._event(
+                    row["id"], "execution_recovered", state, None,
+                    "Interrupted execution closed within fixed recovery policy",
+                )
+        return recovered
+
+    async def shutdown(self) -> None:
+        tasks = list(self._tasks.items())
+        for plan_id, task in tasks:
+            if not task.done():
+                self.request_cancellation(plan_id)
+        if tasks:
+            await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)
 
     def _task_finished(self, plan_id: str, task: asyncio.Task) -> None:
         self._tasks.pop(plan_id, None)
@@ -289,6 +398,8 @@ class OrchestrationService:
         plan = self.get_plan(plan_id)
         if not plan:
             raise ValueError("Orchestration plan not found")
+        if plan["state"] == "cancelled":
+            return plan
         if plan["state"] != "queued":
             raise ValueError(f"Plan cannot execute while state is {plan['state']}")
 
@@ -303,6 +414,7 @@ class OrchestrationService:
         self._event(plan_id, "execution_started", "running", None, "Bounded execution started")
 
         async def run_step(step: dict[str, Any]) -> dict[str, Any]:
+            self._raise_if_cancellation_requested(plan_id)
             self._event(
                 plan_id, "specialist_started", "running", step["specialist"],
                 "Specialist analysis started",
@@ -320,6 +432,7 @@ class OrchestrationService:
             ]
             try:
                 response = await model_client.chat(messages, [])
+                self._raise_if_cancellation_requested(plan_id)
                 self._event(
                     plan_id, "specialist_completed", "running", step["specialist"],
                     "Specialist analysis completed",
@@ -341,6 +454,7 @@ class OrchestrationService:
 
         async def run_plan() -> tuple[list[dict[str, Any]], str, str]:
             results = await asyncio.gather(*(run_step(step) for step in plan["steps"]))
+            self._raise_if_cancellation_requested(plan_id)
             completed = sum(item["status"] == "completed" for item in results)
             state = "completed" if completed == len(results) else "completed_with_errors"
             completed_results = [item for item in results if item["status"] == "completed"]
@@ -380,6 +494,7 @@ class OrchestrationService:
             )
             try:
                 synthesis = await model_client.chat(synthesis_messages, [])
+                self._raise_if_cancellation_requested(plan_id)
                 self._event(
                     plan_id, "synthesis_completed", "running", None,
                     "Final synthesis completed",
@@ -406,6 +521,7 @@ class OrchestrationService:
             results, state, summary = await asyncio.wait_for(
                 run_plan(), timeout=EXECUTION_TIMEOUT_SECONDS,
             )
+            self._raise_if_cancellation_requested(plan_id)
         except TimeoutError:
             results = []
             state = "timed_out"
@@ -415,9 +531,8 @@ class OrchestrationService:
                 "Execution reached its fixed runtime limit",
             )
         except asyncio.CancelledError:
-            self._set_state(plan_id, "cancelled")
-            self._event(plan_id, "execution_cancelled", "cancelled", None, "Execution cancelled")
-            raise
+            self._finalize_cancelled(plan_id)
+            return self.get_plan(plan_id) or {}
         except Exception:
             self._set_state(plan_id, "failed")
             self._event(plan_id, "execution_failed", "failed", None, "Execution failed")
@@ -439,6 +554,26 @@ class OrchestrationService:
                 "UPDATE orchestration_plans SET state = ? WHERE id = ?",
                 (state, plan_id),
             )
+
+    def _raise_if_cancellation_requested(self, plan_id: str) -> None:
+        plan = self.get_plan(plan_id)
+        if plan and plan["state"] in {"cancellation_requested", "cancelled"}:
+            raise asyncio.CancelledError
+
+    def _finalize_cancelled(self, plan_id: str) -> None:
+        with self._connection() as connection:
+            cursor = connection.execute(
+                """UPDATE orchestration_plans
+                SET state = 'cancelled', summary = ?, completed_at = ?
+                WHERE id = ? AND state IN ('queued', 'running', 'cancellation_requested')""",
+                ("Execution was cancelled by the operator.", _now().isoformat(), plan_id),
+            )
+        if cursor.rowcount == 1:
+            self._event(
+                plan_id, "execution_cancelled", "cancelled", None,
+                "Execution stopped by operator request",
+            )
+            log_event("orchestration_plan_cancelled", plan_id=plan_id)
 
     def _event(
         self, plan_id: str, event_type: str, state: str,
@@ -467,6 +602,7 @@ class OrchestrationService:
         item["limits"] = _decode_json(item.get("limits"), {})
         item["results"] = _decode_json(item.get("results"), [])
         item["approval_required"] = item["risk_level"] == "SAFE_WRITE"
+        item["cancellable"] = item["state"] in ACTIVE_STATES
         item["execution_mode"] = "bounded-read-only-specialists"
         return item
 
