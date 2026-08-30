@@ -642,9 +642,62 @@ textarea:focus {
 }
 
 .conversation-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
+  gap: 6px;
   border-radius: 7px;
+}
+
+.conversation-select {
+  width: 14px;
+  height: 14px;
+  margin-left: 9px;
+  accent-color: #52d6ff;
+  opacity: 0.6;
+}
+
+.conversation-toolbar {
+  margin: 8px 0 10px;
+  padding: 9px 10px;
+  border: 1px solid rgba(82, 214, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(10, 16, 24, 0.84);
+  display: grid;
+  gap: 9px;
+  color: #667284;
+  font-size: 9px;
+  letter-spacing: 1.1px;
+}
+
+.conversation-toolbar span {
+  color: #8a97a8;
+}
+
+.conversation-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.conversation-toolbar-actions button {
+  border: 1px solid #273342;
+  background: #121923;
+  color: #9eb4c8;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 9px;
+}
+
+.conversation-toolbar-actions button:hover:not(:disabled) {
+  border-color: #4ac6f0;
+  color: #d7f7ff;
+  background: rgba(82, 214, 255, 0.08);
+}
+
+.conversation-toolbar-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .conversation-item {
@@ -668,6 +721,25 @@ textarea:focus {
 .conversation-item:disabled { cursor: default; color: #697383; }
 
 .conversation-row:hover { background: #151b24; }
+
+.conversation-row.selected-conversation:hover {
+  background: rgba(82, 214, 255, 0.1);
+}
+
+.selected-conversation {
+  background: rgba(82, 214, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(82, 214, 255, 0.18);
+}
+
+.selected-conversation .conversation-select {
+  opacity: 1;
+}
+
+.conversation-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
 
 .conversation-action,
 .conversation-delete {

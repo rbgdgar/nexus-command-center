@@ -4,12 +4,12 @@ Last recorded: 2026-08-30
 
 ## Current release
 
-NEXUS is at V2.20.0 on `main` and verified in production:
+NEXUS is at V2.21.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next deploy:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: V2.20 conversation recovery and sorting milestone
-- Latest GitHub validation: V2.20 passed (run 33318232702)
+- Implementation baseline: V2.21 bulk conversation management and sidebar polish milestone
+- Latest GitHub validation: pending after push
 - Local validation: 109 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
@@ -42,6 +42,7 @@ NEXUS is at V2.20.0 on `main` and verified in production:
 - V2.18: independently scrolling, adjustable workspace with confirmed conversation deletion.
 - V2.19: searchable conversations with bounded rename, pin, archive, and restore controls.
 - V2.20: 30-day recently deleted recovery, confirmed permanent purge, and persistent conversation sorting.
+- V2.21: selectable sidebar conversations with bulk archive, restore, delete, and purge controls.
 
 ## Live verification evidence
 

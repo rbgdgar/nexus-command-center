@@ -79,6 +79,7 @@ function App() {
   const [sidebarCompact, setSidebarCompact] = useState(
     () => window.localStorage.getItem("nexus_sidebar_compact") === "true"
   );
+  const [selectedConversationIds, setSelectedConversationIds] = useState(() => new Set());
   const [conversationSearch, setConversationSearch] = useState("");
   const [conversationView, setConversationView] = useState("active");
   const [conversationSort, setConversationSort] = useState(() => {
@@ -536,7 +537,28 @@ function App() {
     });
   }
 
+  function clearConversationSelection() {
+    setSelectedConversationIds(new Set());
+  }
+
+  function toggleConversationSelection(conversationId) {
+    setSelectedConversationIds((current) => {
+      const next = new Set(current);
+      if (next.has(conversationId)) {
+        next.delete(conversationId);
+      } else {
+        next.add(conversationId);
+      }
+      return next;
+    });
+  }
+
+  function selectVisibleConversations() {
+    setSelectedConversationIds(new Set(visibleConversations.map((conversation) => conversation.id)));
+  }
+
   function newConversation() {
+    clearConversationSelection();
     setConversationId(null);
     setMessages([]);
     setMessage("");
@@ -556,11 +578,17 @@ function App() {
     });
   }
 
+  function switchConversationView(view) {
+    clearConversationSelection();
+    setConversationView(view);
+  }
+
   async function deleteConversation(conversation) {
     if (!window.confirm(`Move conversation "${conversation.title}" to Recently deleted? It can be restored for 30 days.`)) return;
     await runPageLoad("Deleting conversation", async () => {
       await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, { method: "DELETE" });
       await loadConversations();
+      clearConversationSelection();
       if (conversation.id === conversationId) newConversation();
     });
   }
@@ -571,6 +599,7 @@ function App() {
       setConversations((current) => current.map((item) => (
         item.id === conversation.id ? data.conversation : item
       )));
+      clearConversationSelection();
     });
   }
 
@@ -579,6 +608,7 @@ function App() {
     await runPageLoad("Purging conversation", async () => {
       await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/purge`, { method: "DELETE" });
       setConversations((current) => current.filter((item) => item.id !== conversation.id));
+      clearConversationSelection();
     });
   }
 
@@ -600,6 +630,62 @@ function App() {
       )));
       if (changes.archived && conversation.id === conversationId) newConversation();
     });
+  }
+
+  async function patchConversationWithoutLoading(conversation, changes) {
+    return requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changes),
+    });
+  }
+
+  async function restoreConversationWithoutLoading(conversation) {
+    return requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/restore`, { method: "POST" });
+  }
+
+  async function trashConversationWithoutLoading(conversation) {
+    return requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, { method: "DELETE" });
+  }
+
+  async function purgeConversationWithoutLoading(conversation) {
+    return requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/purge`, { method: "DELETE" });
+  }
+
+  async function bulkConversationAction(label, conversations, action) {
+    if (conversations.length === 0) return;
+    const affectsCurrentConversation = conversations.some((conversation) => conversation.id === conversationId);
+    await runPageLoad(label, async () => {
+      for (const conversation of conversations) {
+        await action(conversation);
+      }
+      await loadConversations();
+      clearConversationSelection();
+      if (affectsCurrentConversation) newConversation();
+    });
+  }
+
+  async function bulkArchiveConversations(conversations) {
+    if (!window.confirm(`Archive ${conversations.length} conversation${conversations.length === 1 ? "" : "s"}?`)) return;
+    await bulkConversationAction("Archiving conversations", conversations, (conversation) => patchConversationWithoutLoading(conversation, { archived: true }));
+  }
+
+  async function bulkRestoreConversations(conversations) {
+    await bulkConversationAction("Restoring conversations", conversations, (conversation) => (
+      conversation.deleted_at
+        ? restoreConversationWithoutLoading(conversation)
+        : patchConversationWithoutLoading(conversation, { archived: false })
+    ));
+  }
+
+  async function bulkDeleteConversations(conversations) {
+    if (!window.confirm(`Move ${conversations.length} conversation${conversations.length === 1 ? "" : "s"} to Recently deleted?`)) return;
+    await bulkConversationAction("Deleting conversations", conversations, trashConversationWithoutLoading);
+  }
+
+  async function bulkPurgeConversations(conversations) {
+    if (!window.confirm(`Permanently purge ${conversations.length} conversation${conversations.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
+    await bulkConversationAction("Purging conversations", conversations, purgeConversationWithoutLoading);
   }
 
   function renameConversation(conversation) {
@@ -805,6 +891,7 @@ function App() {
       if (conversationSort === "created") return right.created_at.localeCompare(left.created_at);
       return right.updated_at.localeCompare(left.updated_at);
     });
+  const selectedVisibleConversations = visibleConversations.filter((conversation) => selectedConversationIds.has(conversation.id));
 
   useEffect(() => {
     const online = () => setNetworkOnline(true);
@@ -895,12 +982,74 @@ function App() {
               <button
                 key={value}
                 className={conversationView === value ? "active" : ""}
-                onClick={() => setConversationView(value)}
+                onClick={() => switchConversationView(value)}
                 aria-pressed={conversationView === value}
               >
                 {label}
               </button>
             ))}
+          </div>
+
+          <div className="conversation-toolbar">
+            <span>
+              {selectedVisibleConversations.length > 0
+                ? `${selectedVisibleConversations.length} selected`
+                : `${visibleConversations.length} visible`}
+            </span>
+            <div className="conversation-toolbar-actions">
+              <button onClick={selectVisibleConversations} disabled={visibleConversations.length === 0}>
+                Select all
+              </button>
+              <button onClick={clearConversationSelection} disabled={selectedConversationIds.size === 0}>
+                Clear
+              </button>
+              {conversationView === "deleted" ? (
+                <>
+                  <button
+                    onClick={() => void bulkRestoreConversations(selectedVisibleConversations)}
+                    disabled={selectedVisibleConversations.length === 0}
+                  >
+                    Restore selected
+                  </button>
+                  <button
+                    onClick={() => void bulkPurgeConversations(selectedVisibleConversations)}
+                    disabled={selectedVisibleConversations.length === 0}
+                  >
+                    Purge selected
+                  </button>
+                </>
+              ) : conversationView === "archived" ? (
+                <>
+                  <button
+                    onClick={() => void bulkRestoreConversations(selectedVisibleConversations)}
+                    disabled={selectedVisibleConversations.length === 0}
+                  >
+                    Restore selected
+                  </button>
+                  <button
+                    onClick={() => void bulkDeleteConversations(selectedVisibleConversations)}
+                    disabled={selectedVisibleConversations.length === 0}
+                  >
+                    Delete selected
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => void bulkArchiveConversations(selectedVisibleConversations)}
+                    disabled={selectedVisibleConversations.length === 0}
+                  >
+                    Archive selected
+                  </button>
+                  <button
+                    onClick={() => void bulkDeleteConversations(selectedVisibleConversations)}
+                    disabled={selectedVisibleConversations.length === 0}
+                  >
+                    Delete selected
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           {visibleConversations.length === 0 && (
@@ -918,10 +1067,22 @@ function App() {
               key={conversation.id}
               className={
                 conversation.id === conversationId
-                  ? "conversation-row active-conversation"
-                  : "conversation-row"
+                  ? selectedConversationIds.has(conversation.id)
+                    ? "conversation-row active-conversation selected-conversation"
+                    : "conversation-row active-conversation"
+                  : selectedConversationIds.has(conversation.id)
+                    ? "conversation-row selected-conversation"
+                    : "conversation-row"
               }
             >
+              <input
+                className="conversation-select"
+                type="checkbox"
+                checked={selectedConversationIds.has(conversation.id)}
+                onChange={() => toggleConversationSelection(conversation.id)}
+                aria-label={`Select conversation ${conversation.title}`}
+              />
+
               <button
                 className="conversation-item"
                 onClick={() => !conversation.deleted_at && loadConversation(conversation.id)}
@@ -930,49 +1091,51 @@ function App() {
               >
                 {conversation.title}
               </button>
-              {conversation.deleted_at ? (
-                <>
-                  <button
-                    className="conversation-action"
-                    onClick={() => void restoreDeletedConversation(conversation)}
-                    aria-label={`Restore conversation ${conversation.title}`}
-                    title="Restore conversation"
-                  >↩</button>
-                  <button
-                    className="conversation-delete"
-                    onClick={() => void purgeConversation(conversation)}
-                    aria-label={`Permanently purge conversation ${conversation.title}`}
-                    title="Permanently purge"
-                  >×</button>
-                </>
-              ) : (
-                <>
-                  <button
-                    className={conversation.pinned ? "conversation-action pinned" : "conversation-action"}
-                    onClick={() => void updateConversation(conversation, { pinned: !conversation.pinned })}
-                    aria-label={`${conversation.pinned ? "Unpin" : "Pin"} conversation ${conversation.title}`}
-                    title={conversation.pinned ? "Unpin conversation" : "Pin conversation"}
-                  >{conversation.pinned ? "★" : "☆"}</button>
-                  <button
-                    className="conversation-action"
-                    onClick={() => renameConversation(conversation)}
-                    aria-label={`Rename conversation ${conversation.title}`}
-                    title="Rename conversation"
-                  >✎</button>
-                  <button
-                    className="conversation-action"
-                    onClick={() => void updateConversation(conversation, { archived: !conversation.archived_at })}
-                    aria-label={`${conversation.archived_at ? "Restore" : "Archive"} conversation ${conversation.title}`}
-                    title={conversation.archived_at ? "Restore conversation" : "Archive conversation"}
-                  >{conversation.archived_at ? "↩" : "▱"}</button>
-                  <button
-                    className="conversation-delete"
-                    onClick={() => void deleteConversation(conversation)}
-                    aria-label={`Delete conversation ${conversation.title}`}
-                    title="Move to recently deleted"
-                  >×</button>
-                </>
-              )}
+              <div className="conversation-actions">
+                {conversation.deleted_at ? (
+                  <>
+                    <button
+                      className="conversation-action"
+                      onClick={() => void restoreDeletedConversation(conversation)}
+                      aria-label={`Restore conversation ${conversation.title}`}
+                      title="Restore conversation"
+                    >↩</button>
+                    <button
+                      className="conversation-delete"
+                      onClick={() => void purgeConversation(conversation)}
+                      aria-label={`Permanently purge conversation ${conversation.title}`}
+                      title="Permanently purge"
+                    >×</button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      className={conversation.pinned ? "conversation-action pinned" : "conversation-action"}
+                      onClick={() => void updateConversation(conversation, { pinned: !conversation.pinned })}
+                      aria-label={`${conversation.pinned ? "Unpin" : "Pin"} conversation ${conversation.title}`}
+                      title={conversation.pinned ? "Unpin conversation" : "Pin conversation"}
+                    >{conversation.pinned ? "★" : "☆"}</button>
+                    <button
+                      className="conversation-action"
+                      onClick={() => renameConversation(conversation)}
+                      aria-label={`Rename conversation ${conversation.title}`}
+                      title="Rename conversation"
+                    >✎</button>
+                    <button
+                      className="conversation-action"
+                      onClick={() => void updateConversation(conversation, { archived: !conversation.archived_at })}
+                      aria-label={`${conversation.archived_at ? "Restore" : "Archive"} conversation ${conversation.title}`}
+                      title={conversation.archived_at ? "Restore conversation" : "Archive conversation"}
+                    >{conversation.archived_at ? "↩" : "▱"}</button>
+                    <button
+                      className="conversation-delete"
+                      onClick={() => void deleteConversation(conversation)}
+                      aria-label={`Delete conversation ${conversation.title}`}
+                      title="Move to recently deleted"
+                    >×</button>
+                  </>
+                )}
+              </div>
             </div>
           ))}
         </div>

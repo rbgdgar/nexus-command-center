@@ -146,3 +146,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 
 - Recover recently deleted conversations before a bounded retention deadline or permanently purge them with confirmation.
 - Sort active, archived, and deleted conversations by recent activity, creation time, or title.
+
+## V2.21 - Bulk conversation management and sidebar polish (completed)
+
+- Select conversations directly from the sidebar and apply batch archive, restore, delete, or purge actions.
+- Surface visible-selection counts and bulk controls so sidebar cleanup feels more deliberate and faster.
+- Add clearer selected-state feedback to the sidebar conversation list while keeping the main workspace unchanged.
