@@ -56,6 +56,28 @@ def initialize_database():
             """
         )
 
+        if connection.dialect == "sqlite":
+            columns = {
+                row["name"] for row in connection.execute(
+                    "PRAGMA table_info(conversations)"
+                ).fetchall()
+            }
+            if "pinned" not in columns:
+                connection.execute(
+                    "ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"
+                )
+            if "archived_at" not in columns:
+                connection.execute(
+                    "ALTER TABLE conversations ADD COLUMN archived_at TEXT"
+                )
+        else:
+            connection.execute(
+                "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pinned INTEGER NOT NULL DEFAULT 0"
+            )
+            connection.execute(
+                "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS archived_at TEXT"
+            )
+
         connection.commit()
 
 
@@ -188,6 +210,41 @@ def delete_conversation(conversation_id: str) -> bool:
     return cursor.rowcount > 0
 
 
+def update_conversation(
+    conversation_id: str,
+    *,
+    title: str | None = None,
+    pinned: bool | None = None,
+    archived: bool | None = None,
+) -> dict | None:
+    updates = []
+    parameters = []
+    if title is not None:
+        title = title.strip()
+        if not 1 <= len(title) <= 100:
+            raise ValueError("Conversation title must contain 1 to 100 characters")
+        updates.append("title = ?")
+        parameters.append(title)
+    if pinned is not None:
+        updates.append("pinned = ?")
+        parameters.append(1 if pinned else 0)
+    if archived is not None:
+        updates.append("archived_at = ?")
+        parameters.append(
+            datetime.now(timezone.utc).isoformat() if archived else None
+        )
+    if updates:
+        updates.append("updated_at = ?")
+        parameters.append(datetime.now(timezone.utc).isoformat())
+        parameters.append(conversation_id)
+        with _connection() as connection:
+            connection.execute(
+                f"UPDATE conversations SET {', '.join(updates)} WHERE id = ?",
+                tuple(parameters),
+            )
+    return get_conversation(conversation_id)
+
+
 def add_message_action(message_id: int, action: str, target: str) -> dict:
     if action not in MESSAGE_ACTIONS:
         raise ValueError("Unsupported message action")
@@ -215,19 +272,30 @@ def get_message_actions(message_id: int) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def list_conversations(limit: int = 50) -> list[dict]:
+def list_conversations(limit: int = 50, include_archived: bool = False) -> list[dict]:
     with _connection() as connection:
         rows = connection.execute(
             """
-            SELECT id, title, created_at, updated_at
+            SELECT id, title, created_at, updated_at, pinned, archived_at
             FROM conversations
-            ORDER BY updated_at DESC
+            WHERE archived_at IS NULL OR ? = 1
+            ORDER BY pinned DESC, updated_at DESC
             LIMIT ?
             """,
-            (limit,),
+            (1 if include_archived else 0, limit),
         ).fetchall()
 
-    return [dict(row) for row in rows]
+    return [{**dict(row), "pinned": bool(row["pinned"])} for row in rows]
+
+
+def get_conversation(conversation_id: str) -> dict | None:
+    with _connection() as connection:
+        row = connection.execute(
+            """SELECT id, title, created_at, updated_at, pinned, archived_at
+               FROM conversations WHERE id = ?""",
+            (conversation_id,),
+        ).fetchone()
+    return {**dict(row), "pinned": bool(row["pinned"])} if row else None
 
 
 def conversation_exists(conversation_id: str) -> bool:

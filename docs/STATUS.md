@@ -4,13 +4,13 @@ Last recorded: 2026-08-30
 
 ## Current release
 
-NEXUS is at V2.18.0 locally; GitHub and production verification are pending:
+NEXUS is at V2.19.0 locally; GitHub and production verification are pending:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
-- Implementation baseline: V2.18 adjustable workspace and conversation deletion milestone
-- Latest pre-V2.18 GitHub validation: V2.17 passed (run 33315792322)
-- Local validation: 105 tests, backend compile/import, frontend lint/build all passed
+- Implementation baseline: V2.19 conversation organization milestone
+- Latest pre-V2.19 GitHub validation: V2.18 passed (run 33317705071)
+- Local validation: 107 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
 
@@ -40,6 +40,7 @@ NEXUS is at V2.18.0 locally; GitHub and production verification are pending:
 - V2.16: authenticated live orchestration events with durable, redacted timelines.
 - V2.17: durable operator cancellation and bounded interrupted-run recovery.
 - V2.18: independently scrolling, adjustable workspace with confirmed conversation deletion.
+- V2.19: searchable conversations with bounded rename, pin, archive, and restore controls.
 
 ## Live verification evidence
 

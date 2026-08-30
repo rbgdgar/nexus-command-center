@@ -593,6 +593,34 @@ textarea:focus {
   padding: 0 10px;
 }
 
+.conversation-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin: 0 0 9px;
+}
+
+.conversation-filters input {
+  min-width: 0;
+  border: 1px solid #253141;
+  border-radius: 7px;
+  background: #090e15;
+  color: #dce7f2;
+  padding: 7px 8px;
+  font-size: 10px;
+}
+
+.conversation-filters button {
+  border: 1px solid #283545;
+  border-radius: 7px;
+  background: #111925;
+  color: #78879a;
+  padding: 6px 8px;
+  font-size: 9px;
+}
+
+.conversation-filters button.active { color: #8fe5ff; border-color: #397c91; }
+
 .conversation-row {
   display: flex;
   align-items: center;
@@ -619,18 +647,28 @@ textarea:focus {
 
 .conversation-row:hover { background: #151b24; }
 
+.conversation-action,
 .conversation-delete {
-  flex: 0 0 30px;
+  flex: 0 0 26px;
   border: 0;
   background: transparent;
   color: #6f7886;
-  padding: 8px;
+  padding: 8px 4px;
   border-radius: 7px;
   opacity: 0;
 }
 
+.conversation-action.pinned { color: #f0c96a; opacity: 0.9; }
+.conversation-row:hover .conversation-action,
+.conversation-action:focus,
 .conversation-row:hover .conversation-delete,
 .conversation-delete:focus { opacity: 1; }
+.conversation-action:hover { color: #8fe5ff; background: rgba(82, 214, 255, 0.1); }
+
+.conversation-delete {
+  flex-basis: 28px;
+}
+
 .conversation-delete:hover { color: #ff8585; background: rgba(199, 54, 79, 0.13); }
 
 .active-conversation {

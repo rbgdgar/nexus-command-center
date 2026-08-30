@@ -79,6 +79,8 @@ function App() {
   const [sidebarCompact, setSidebarCompact] = useState(
     () => window.localStorage.getItem("nexus_sidebar_compact") === "true"
   );
+  const [conversationSearch, setConversationSearch] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const [activePage, setActivePage] = useState("command");
   const [memories, setMemories] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -140,7 +142,7 @@ function App() {
   }
 
   async function loadConversations() {
-    const data = await requestJson("/api/conversations");
+    const data = await requestJson("/api/conversations?include_archived=true");
     setConversations(data.conversations || []);
   }
 
@@ -559,6 +561,26 @@ function App() {
     });
   }
 
+  async function updateConversation(conversation, changes) {
+    await runPageLoad("Updating conversation", async () => {
+      const data = await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes),
+      });
+      setConversations((current) => current.map((item) => (
+        item.id === conversation.id ? data.conversation : item
+      )));
+      if (changes.archived && conversation.id === conversationId) newConversation();
+    });
+  }
+
+  function renameConversation(conversation) {
+    const title = window.prompt("Rename conversation", conversation.title)?.trim();
+    if (!title || title === conversation.title) return;
+    void updateConversation(conversation, { title });
+  }
+
   async function sendMessage(transcribedMessage = null) {
     const text = typeof transcribedMessage === "string" ? transcribedMessage : message;
     if (!text.trim() || loading) return;
@@ -735,6 +757,12 @@ function App() {
     };
   }, []);
 
+  const normalizedConversationSearch = conversationSearch.trim().toLowerCase();
+  const visibleConversations = conversations.filter((conversation) => (
+    (showArchived ? Boolean(conversation.archived_at) : !conversation.archived_at)
+    && (!normalizedConversationSearch || conversation.title.toLowerCase().includes(normalizedConversationSearch))
+  ));
+
   useEffect(() => {
     const online = () => setNetworkOnline(true);
     const offline = () => setNetworkOnline(false);
@@ -796,13 +824,30 @@ function App() {
             CONVERSATIONS
           </p>
 
-          {conversations.length === 0 && (
+          <div className="conversation-filters">
+            <input
+              type="search"
+              value={conversationSearch}
+              onChange={(event) => setConversationSearch(event.target.value)}
+              placeholder="Search chats"
+              aria-label="Search conversations"
+            />
+            <button
+              className={showArchived ? "active" : ""}
+              onClick={() => setShowArchived((current) => !current)}
+              aria-pressed={showArchived}
+            >
+              {showArchived ? "Active" : "Archive"}
+            </button>
+          </div>
+
+          {visibleConversations.length === 0 && (
             <p className="empty-sidebar">
-              No conversations yet.
+              {showArchived ? "No archived conversations." : "No matching conversations."}
             </p>
           )}
 
-          {conversations.map((conversation) => (
+          {visibleConversations.map((conversation) => (
             <div
               key={conversation.id}
               className={
@@ -817,6 +862,30 @@ function App() {
                 title={conversation.title}
               >
                 {conversation.title}
+              </button>
+              <button
+                className={conversation.pinned ? "conversation-action pinned" : "conversation-action"}
+                onClick={() => void updateConversation(conversation, { pinned: !conversation.pinned })}
+                aria-label={`${conversation.pinned ? "Unpin" : "Pin"} conversation ${conversation.title}`}
+                title={conversation.pinned ? "Unpin conversation" : "Pin conversation"}
+              >
+                {conversation.pinned ? "★" : "☆"}
+              </button>
+              <button
+                className="conversation-action"
+                onClick={() => renameConversation(conversation)}
+                aria-label={`Rename conversation ${conversation.title}`}
+                title="Rename conversation"
+              >
+                ✎
+              </button>
+              <button
+                className="conversation-action"
+                onClick={() => void updateConversation(conversation, { archived: !conversation.archived_at })}
+                aria-label={`${conversation.archived_at ? "Restore" : "Archive"} conversation ${conversation.title}`}
+                title={conversation.archived_at ? "Restore conversation" : "Archive conversation"}
+              >
+                {conversation.archived_at ? "↩" : "▱"}
               </button>
               <button
                 className="conversation-delete"

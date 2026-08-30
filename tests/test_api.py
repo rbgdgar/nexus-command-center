@@ -25,7 +25,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.18.0", "status": "online"
+            "name": "NEXUS", "version": "2.19.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -104,7 +104,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.json()["version"], "2.18.0")
+        self.assertEqual(allowed.json()["version"], "2.19.0")
         self.assertIn(allowed.json()["state"], {"operational", "attention"})
         pwa = next(
             item for item in allowed.json()["services"]
@@ -349,6 +349,28 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "conversation_id": "conversation-id",
         })
         self.assertEqual(missing.status_code, 404)
+
+    async def test_conversation_update_contract(self):
+        conversation = {
+            "id": "conversation-id",
+            "title": "Renamed",
+            "created_at": "2026-08-30T00:00:00+00:00",
+            "updated_at": "2026-08-30T00:00:00+00:00",
+            "pinned": True,
+            "archived_at": None,
+        }
+        with (
+            patch("backend.main.get_conversation", return_value=conversation),
+            patch("backend.main.update_conversation", return_value=conversation),
+        ):
+            updated = await self.client.patch(
+                "/api/conversations/conversation-id",
+                json={"title": "Renamed", "pinned": True},
+            )
+
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()["conversation"]["title"], "Renamed")
+        self.assertTrue(updated.json()["conversation"]["pinned"])
 
 
 if __name__ == "__main__":

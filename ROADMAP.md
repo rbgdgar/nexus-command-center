@@ -137,7 +137,7 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Every conversation has a directly accessible, explicitly confirmed delete control that cascades only its local messages and action metadata.
 - Small-screen layouts retain access to conversations while reverting to natural document scrolling.
 
-## V2.19 - Conversation organization (planned)
+## V2.19 - Conversation organization (completed)
 
 - Rename, pin, archive, and search conversations from the sidebar.
 - Preserve bounded titles and explicit controls while keeping archived chats out of the default active list.

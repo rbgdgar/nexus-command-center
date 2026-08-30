@@ -32,9 +32,11 @@ from backend.app.memory.store import (
     add_message_action,
     delete_conversation,
     delete_message,
+    get_conversation,
     get_message,
     get_messages,
     list_conversations,
+    update_conversation,
     conversation_exists,
 )
 from backend.app.memory.long_term import (
@@ -84,7 +86,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.18.0"
+APP_VERSION = "2.19.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -201,6 +203,12 @@ class ChatRequest(BaseModel):
     conversation_id: Optional[str] = None
     provider: Optional[str] = None
     model: Optional[str] = None
+
+
+class ConversationUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    pinned: Optional[bool] = None
+    archived: Optional[bool] = None
 
 
 class MemoryCreate(BaseModel):
@@ -612,9 +620,9 @@ async def chat(request: ChatRequest):
 
 
 @app.get("/api/conversations")
-async def conversations():
+async def conversations(include_archived: bool = False):
     return {
-        "conversations": list_conversations()
+        "conversations": list_conversations(include_archived=include_archived)
     }
 
 
@@ -629,6 +637,29 @@ async def conversation(conversation_id: str):
             limit=100,
         ),
     }
+
+
+@app.patch("/api/conversations/{conversation_id}")
+async def revise_conversation(conversation_id: str, request: ConversationUpdate):
+    if not get_conversation(conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    try:
+        updated = update_conversation(
+            conversation_id,
+            title=request.title,
+            pinned=request.pinned,
+            archived=request.archived,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    log_event(
+        "conversation_updated",
+        conversation_id=conversation_id,
+        title_changed=request.title is not None,
+        pinned=request.pinned,
+        archived=request.archived,
+    )
+    return {"conversation": updated}
 
 
 @app.delete("/api/conversations/{conversation_id}")

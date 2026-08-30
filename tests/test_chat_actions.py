@@ -13,6 +13,8 @@ from backend.app.memory.store import (
     get_message,
     get_messages,
     initialize_database,
+    list_conversations,
+    update_conversation,
 )
 
 
@@ -78,6 +80,32 @@ class ChatMessageActionStoreTests(unittest.TestCase):
             ).fetchone()["count"]
         self.assertEqual(message_count, 0)
         self.assertEqual(action_count, 0)
+
+    def test_conversation_organization(self):
+        first_id = create_conversation("First conversation")
+        second_id = create_conversation("Second conversation")
+
+        updated = update_conversation(
+            first_id,
+            title="Pinned conversation",
+            pinned=True,
+            archived=True,
+        )
+
+        self.assertEqual(updated["title"], "Pinned conversation")
+        self.assertTrue(updated["pinned"])
+        self.assertIsNotNone(updated["archived_at"])
+        self.assertEqual(
+            [item["id"] for item in list_conversations()],
+            [second_id],
+        )
+        all_conversations = list_conversations(include_archived=True)
+        self.assertEqual(all_conversations[0]["id"], first_id)
+        self.assertTrue(all_conversations[0]["pinned"])
+
+        restored = update_conversation(first_id, archived=False, pinned=False)
+        self.assertIsNone(restored["archived_at"])
+        self.assertFalse(restored["pinned"])
 
 
 if __name__ == "__main__":
