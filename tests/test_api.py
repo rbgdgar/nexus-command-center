@@ -25,7 +25,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.17.0", "status": "online"
+            "name": "NEXUS", "version": "2.18.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -104,7 +104,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.json()["version"], "2.17.0")
+        self.assertEqual(allowed.json()["version"], "2.18.0")
         self.assertIn(allowed.json()["state"], {"operational", "attention"})
         pwa = next(
             item for item in allowed.json()["services"]
@@ -336,6 +336,19 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(path=response.request.url.path):
                 self.assertEqual(response.status_code, 404)
                 self.assertIn("detail", response.json())
+
+    async def test_conversation_delete_contract(self):
+        with patch("backend.main.delete_conversation", return_value=True):
+            deleted = await self.client.delete("/api/conversations/conversation-id")
+        with patch("backend.main.delete_conversation", return_value=False):
+            missing = await self.client.delete("/api/conversations/missing")
+
+        self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(deleted.json(), {
+            "deleted": True,
+            "conversation_id": "conversation-id",
+        })
+        self.assertEqual(missing.status_code, 404)
 
 
 if __name__ == "__main__":

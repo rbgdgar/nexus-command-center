@@ -30,6 +30,7 @@ from backend.app.memory.store import (
     create_conversation,
     add_message,
     add_message_action,
+    delete_conversation,
     delete_message,
     get_message,
     get_messages,
@@ -83,7 +84,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.17.0"
+APP_VERSION = "2.18.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -628,6 +629,14 @@ async def conversation(conversation_id: str):
             limit=100,
         ),
     }
+
+
+@app.delete("/api/conversations/{conversation_id}")
+async def remove_conversation(conversation_id: str):
+    if not delete_conversation(conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    log_event("conversation_deleted", conversation_id=conversation_id)
+    return {"deleted": True, "conversation_id": conversation_id}
 
 
 @app.delete("/api/conversations/{conversation_id}/messages/{message_id}")

@@ -179,6 +179,15 @@ def delete_message(conversation_id: str, message_id: int) -> bool:
     return cursor.rowcount > 0
 
 
+def delete_conversation(conversation_id: str) -> bool:
+    with _connection() as connection:
+        cursor = connection.execute(
+            "DELETE FROM conversations WHERE id = ?",
+            (conversation_id,),
+        )
+    return cursor.rowcount > 0
+
+
 def add_message_action(message_id: int, action: str, target: str) -> dict:
     if action not in MESSAGE_ACTIONS:
         raise ValueError("Unsupported message action")

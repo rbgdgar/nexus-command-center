@@ -72,6 +72,13 @@ function App() {
   const [messages, setMessages] = useState([]);
   const [conversations, setConversations] = useState([]);
   const [conversationId, setConversationId] = useState(null);
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const stored = Number(window.localStorage.getItem("nexus_sidebar_width"));
+    return Number.isFinite(stored) && stored >= 220 && stored <= 420 ? stored : 270;
+  });
+  const [sidebarCompact, setSidebarCompact] = useState(
+    () => window.localStorage.getItem("nexus_sidebar_compact") === "true"
+  );
   const [activePage, setActivePage] = useState("command");
   const [memories, setMemories] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -529,6 +536,29 @@ function App() {
     setMessage("");
   }
 
+  function updateSidebarWidth(event) {
+    const width = Math.min(420, Math.max(220, Number(event.target.value)));
+    setSidebarWidth(width);
+    window.localStorage.setItem("nexus_sidebar_width", String(width));
+  }
+
+  function toggleSidebarCompact() {
+    setSidebarCompact((current) => {
+      const next = !current;
+      window.localStorage.setItem("nexus_sidebar_compact", String(next));
+      return next;
+    });
+  }
+
+  async function deleteConversation(conversation) {
+    if (!window.confirm(`Delete conversation "${conversation.title}" and all of its messages? This cannot be undone.`)) return;
+    await runPageLoad("Deleting conversation", async () => {
+      await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, { method: "DELETE" });
+      setConversations((current) => current.filter((item) => item.id !== conversation.id));
+      if (conversation.id === conversationId) newConversation();
+    });
+  }
+
   async function sendMessage(transcribedMessage = null) {
     const text = typeof transcribedMessage === "string" ? transcribedMessage : message;
     if (!text.trim() || loading) return;
@@ -722,7 +752,10 @@ function App() {
 
   return (
     <div className="app">
-      <aside className="sidebar">
+      <aside
+        className={sidebarCompact ? "sidebar sidebar-compact" : "sidebar"}
+        style={{ "--sidebar-width": `${sidebarWidth}px` }}
+      >
         <div className="brand">
           <div className="logo">N</div>
 
@@ -730,6 +763,25 @@ function App() {
             <h1>NEXUS</h1>
             <span>PERSONAL AI OS</span>
           </div>
+        </div>
+
+        <div className="sidebar-controls">
+          <label>
+            <span>WIDTH</span>
+            <input
+              type="range"
+              min="220"
+              max="420"
+              step="10"
+              value={sidebarWidth}
+              onChange={updateSidebarWidth}
+              disabled={sidebarCompact}
+              aria-label="Sidebar width"
+            />
+          </label>
+          <button onClick={toggleSidebarCompact} aria-pressed={sidebarCompact}>
+            {sidebarCompact ? "Expand" : "Compact"}
+          </button>
         </div>
 
         <button
@@ -751,19 +803,30 @@ function App() {
           )}
 
           {conversations.map((conversation) => (
-            <button
+            <div
               key={conversation.id}
               className={
                 conversation.id === conversationId
-                  ? "conversation-item active-conversation"
-                  : "conversation-item"
-              }
-              onClick={() =>
-                loadConversation(conversation.id)
+                  ? "conversation-row active-conversation"
+                  : "conversation-row"
               }
             >
-              {conversation.title}
-            </button>
+              <button
+                className="conversation-item"
+                onClick={() => loadConversation(conversation.id)}
+                title={conversation.title}
+              >
+                {conversation.title}
+              </button>
+              <button
+                className="conversation-delete"
+                onClick={() => void deleteConversation(conversation)}
+                aria-label={`Delete conversation ${conversation.title}`}
+                title="Delete conversation"
+              >
+                ×
+              </button>
+            </div>
           ))}
         </div>
 

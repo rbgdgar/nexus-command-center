@@ -8,6 +8,7 @@ from backend.app.memory.store import (
     add_message,
     add_message_action,
     create_conversation,
+    delete_conversation,
     delete_message,
     get_message,
     get_messages,
@@ -58,6 +59,25 @@ class ChatMessageActionStoreTests(unittest.TestCase):
         message = add_message(conversation_id, "user", "Validate action")
         with self.assertRaisesRegex(ValueError, "Unsupported"):
             add_message_action(message["id"], "share-secret", "target")
+
+    def test_delete_conversation_cascades_messages_and_actions(self):
+        conversation_id = create_conversation("Delete this conversation")
+        message = add_message(conversation_id, "assistant", "Temporary content")
+        add_message_action(message["id"], "pinned", "memory-id")
+
+        self.assertTrue(delete_conversation(conversation_id))
+        self.assertFalse(delete_conversation(conversation_id))
+        self.assertEqual(get_messages(conversation_id), [])
+        with database_connection(database_path=self.database_path) as connection:
+            message_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM messages WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchone()["count"]
+            action_count = connection.execute(
+                "SELECT COUNT(*) AS count FROM message_actions"
+            ).fetchone()["count"]
+        self.assertEqual(message_count, 0)
+        self.assertEqual(action_count, 0)
 
 
 if __name__ == "__main__":

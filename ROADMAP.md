@@ -129,3 +129,20 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Queued plans cancel before provider work begins; running plans stop through local task cancellation plus durable cooperative checks between bounded provider stages.
 - Interrupted active records close only after the fixed 90-second execution limit and a 30-second recovery grace window, with metadata-only recovery events.
 - Graceful application shutdown requests cancellation for active local runs, while destructive actions, tools, recursive delegation, approval rules, and provider-call limits remain unchanged.
+
+## V2.18 - Adjustable workspace and conversation deletion (completed)
+
+- The desktop sidebar and main workspace scroll independently within the viewport.
+- Operators can resize the sidebar from 220 to 420 pixels or switch to a persistent compact mode.
+- Every conversation has a directly accessible, explicitly confirmed delete control that cascades only its local messages and action metadata.
+- Small-screen layouts retain access to conversations while reverting to natural document scrolling.
+
+## V2.19 - Conversation organization (planned)
+
+- Rename, pin, archive, and search conversations from the sidebar.
+- Preserve bounded titles and explicit controls while keeping archived chats out of the default active list.
+
+## V2.20 - Conversation recovery and sorting (planned)
+
+- Recover recently deleted conversations before a bounded retention deadline or permanently purge them with confirmation.
+- Sort active, archived, and deleted conversations by recent activity, creation time, or title.
