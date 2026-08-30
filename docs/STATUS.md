@@ -4,12 +4,12 @@ Last recorded: 2026-08-30
 
 ## Current release
 
-NEXUS is at V2.20.0 locally; GitHub and production verification are pending:
+NEXUS is at V2.20.0 on `main` and verified in production:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
 - Implementation baseline: V2.20 conversation recovery and sorting milestone
-- Latest pre-V2.20 GitHub validation: V2.19 passed (run 33317959552)
+- Latest GitHub validation: V2.20 passed (run 33318232702)
 - Local validation: 109 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
@@ -45,7 +45,7 @@ NEXUS is at V2.20.0 locally; GitHub and production verification are pending:
 
 ## Live verification evidence
 
-- Render `/api/config`: version `2.17.0`; V2.18 requires post-push verification.
+- Render `/api/config`: version `2.20.0` after the V2.20 deployment.
 - Render `/health`: `healthy`; `/ready`: `ready`.
 - Gemini chat completed successfully through the configured production route.
 - Gemini image understanding: returned a correct description of the repository
