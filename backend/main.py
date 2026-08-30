@@ -36,6 +36,8 @@ from backend.app.memory.store import (
     get_message,
     get_messages,
     list_conversations,
+    restore_conversation,
+    trash_conversation,
     update_conversation,
     conversation_exists,
 )
@@ -86,7 +88,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.19.0"
+APP_VERSION = "2.20.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -620,9 +622,15 @@ async def chat(request: ChatRequest):
 
 
 @app.get("/api/conversations")
-async def conversations(include_archived: bool = False):
+async def conversations(
+    include_archived: bool = False,
+    include_deleted: bool = False,
+):
     return {
-        "conversations": list_conversations(include_archived=include_archived)
+        "conversations": list_conversations(
+            include_archived=include_archived,
+            include_deleted=include_deleted,
+        )
     }
 
 
@@ -664,10 +672,35 @@ async def revise_conversation(conversation_id: str, request: ConversationUpdate)
 
 @app.delete("/api/conversations/{conversation_id}")
 async def remove_conversation(conversation_id: str):
-    if not delete_conversation(conversation_id):
+    deleted = trash_conversation(conversation_id)
+    if not deleted:
         raise HTTPException(status_code=404, detail="Conversation not found")
     log_event("conversation_deleted", conversation_id=conversation_id)
-    return {"deleted": True, "conversation_id": conversation_id}
+    return {
+        "deleted": True,
+        "conversation_id": conversation_id,
+        "purge_after": deleted["purge_after"],
+    }
+
+
+@app.post("/api/conversations/{conversation_id}/restore")
+async def recover_conversation(conversation_id: str):
+    restored = restore_conversation(conversation_id)
+    if not restored:
+        raise HTTPException(status_code=404, detail="Deleted conversation not found")
+    log_event("conversation_restored", conversation_id=conversation_id)
+    return {"conversation": restored}
+
+
+@app.delete("/api/conversations/{conversation_id}/purge")
+async def purge_conversation(conversation_id: str):
+    conversation = get_conversation(conversation_id)
+    if not conversation or not conversation["deleted_at"]:
+        raise HTTPException(status_code=404, detail="Deleted conversation not found")
+    if not delete_conversation(conversation_id):
+        raise HTTPException(status_code=404, detail="Deleted conversation not found")
+    log_event("conversation_purged", conversation_id=conversation_id)
+    return {"purged": True, "conversation_id": conversation_id}
 
 
 @app.delete("/api/conversations/{conversation_id}/messages/{message_id}")

@@ -14,6 +14,8 @@ from backend.app.memory.store import (
     get_messages,
     initialize_database,
     list_conversations,
+    restore_conversation,
+    trash_conversation,
     update_conversation,
 )
 
@@ -106,6 +108,39 @@ class ChatMessageActionStoreTests(unittest.TestCase):
         restored = update_conversation(first_id, archived=False, pinned=False)
         self.assertIsNone(restored["archived_at"])
         self.assertFalse(restored["pinned"])
+
+    def test_conversation_trash_restore_and_purge(self):
+        conversation_id = create_conversation("Recoverable conversation")
+        message = add_message(conversation_id, "user", "Keep this for now")
+
+        trashed = trash_conversation(conversation_id)
+        self.assertIsNotNone(trashed["deleted_at"])
+        self.assertIsNotNone(trashed["purge_after"])
+        self.assertEqual(list_conversations(), [])
+        self.assertEqual(
+            list_conversations(include_deleted=True)[0]["id"],
+            conversation_id,
+        )
+        self.assertEqual(get_messages(conversation_id)[0]["id"], message["id"])
+
+        restored = restore_conversation(conversation_id)
+        self.assertIsNone(restored["deleted_at"])
+        self.assertEqual(list_conversations()[0]["id"], conversation_id)
+
+        trash_conversation(conversation_id)
+        self.assertTrue(delete_conversation(conversation_id))
+        self.assertEqual(list_conversations(include_deleted=True), [])
+
+        expired_id = create_conversation("Expired conversation")
+        expired_message = add_message(expired_id, "assistant", "Expired content")
+        add_message_action(expired_message["id"], "pinned", "expired-memory")
+        with database_connection(database_path=self.database_path) as connection:
+            connection.execute(
+                "UPDATE conversations SET deleted_at = ? WHERE id = ?",
+                ("2000-01-01T00:00:00+00:00", expired_id),
+            )
+        self.assertEqual(list_conversations(include_deleted=True), [])
+        self.assertEqual(get_messages(expired_id), [])
 
 
 if __name__ == "__main__":

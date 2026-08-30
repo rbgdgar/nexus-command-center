@@ -142,7 +142,7 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Rename, pin, archive, and search conversations from the sidebar.
 - Preserve bounded titles and explicit controls while keeping archived chats out of the default active list.
 
-## V2.20 - Conversation recovery and sorting (planned)
+## V2.20 - Conversation recovery and sorting (completed)
 
 - Recover recently deleted conversations before a bounded retention deadline or permanently purge them with confirmation.
 - Sort active, archived, and deleted conversations by recent activity, creation time, or title.

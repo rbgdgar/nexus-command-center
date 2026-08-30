@@ -610,7 +610,7 @@ textarea:focus {
   font-size: 10px;
 }
 
-.conversation-filters button {
+.conversation-filters select {
   border: 1px solid #283545;
   border-radius: 7px;
   background: #111925;
@@ -619,7 +619,27 @@ textarea:focus {
   font-size: 9px;
 }
 
-.conversation-filters button.active { color: #8fe5ff; border-color: #397c91; }
+.conversation-view-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.conversation-view-tabs button {
+  border: 0;
+  border-bottom: 1px solid #263241;
+  background: transparent;
+  color: #657286;
+  padding: 6px 3px;
+  font-size: 9px;
+}
+
+.conversation-view-tabs button.active {
+  color: #9be8ff;
+  border-color: #52d6ff;
+  background: rgba(82, 214, 255, 0.06);
+}
 
 .conversation-row {
   display: flex;
@@ -644,6 +664,8 @@ textarea:focus {
 .conversation-item:hover {
   color: #e7ebf0;
 }
+
+.conversation-item:disabled { cursor: default; color: #697383; }
 
 .conversation-row:hover { background: #151b24; }
 

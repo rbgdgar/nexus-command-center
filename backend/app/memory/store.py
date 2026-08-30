@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from backend.app.database import database_connection
@@ -9,6 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = PROJECT_ROOT / "data"
 DATABASE_PATH = DATA_DIR / "nexus.db"
 MESSAGE_ACTIONS = {"pinned", "project", "integrated"}
+DELETED_CONVERSATION_RETENTION_DAYS = 30
 
 
 def _connection():
@@ -70,12 +71,19 @@ def initialize_database():
                 connection.execute(
                     "ALTER TABLE conversations ADD COLUMN archived_at TEXT"
                 )
+            if "deleted_at" not in columns:
+                connection.execute(
+                    "ALTER TABLE conversations ADD COLUMN deleted_at TEXT"
+                )
         else:
             connection.execute(
                 "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pinned INTEGER NOT NULL DEFAULT 0"
             )
             connection.execute(
                 "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS archived_at TEXT"
+            )
+            connection.execute(
+                "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS deleted_at TEXT"
             )
 
         connection.commit()
@@ -210,6 +218,46 @@ def delete_conversation(conversation_id: str) -> bool:
     return cursor.rowcount > 0
 
 
+def trash_conversation(conversation_id: str) -> dict | None:
+    now = datetime.now(timezone.utc)
+    with _connection() as connection:
+        cursor = connection.execute(
+            """UPDATE conversations
+               SET deleted_at = ?, archived_at = NULL, pinned = 0, updated_at = ?
+               WHERE id = ? AND deleted_at IS NULL""",
+            (now.isoformat(), now.isoformat(), conversation_id),
+        )
+    if not cursor.rowcount:
+        return None
+    return get_conversation(conversation_id)
+
+
+def restore_conversation(conversation_id: str) -> dict | None:
+    now = datetime.now(timezone.utc).isoformat()
+    with _connection() as connection:
+        cursor = connection.execute(
+            """UPDATE conversations
+               SET deleted_at = NULL, updated_at = ?
+               WHERE id = ? AND deleted_at IS NOT NULL""",
+            (now, conversation_id),
+        )
+    if not cursor.rowcount:
+        return None
+    return get_conversation(conversation_id)
+
+
+def purge_expired_conversations() -> int:
+    cutoff = (
+        datetime.now(timezone.utc) - timedelta(days=DELETED_CONVERSATION_RETENTION_DAYS)
+    ).isoformat()
+    with _connection() as connection:
+        cursor = connection.execute(
+            "DELETE FROM conversations WHERE deleted_at IS NOT NULL AND deleted_at <= ?",
+            (cutoff,),
+        )
+    return cursor.rowcount
+
+
 def update_conversation(
     conversation_id: str,
     *,
@@ -272,30 +320,50 @@ def get_message_actions(message_id: int) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def list_conversations(limit: int = 50, include_archived: bool = False) -> list[dict]:
+def list_conversations(
+    limit: int = 50,
+    include_archived: bool = False,
+    include_deleted: bool = False,
+) -> list[dict]:
+    purge_expired_conversations()
     with _connection() as connection:
         rows = connection.execute(
             """
-            SELECT id, title, created_at, updated_at, pinned, archived_at
+            SELECT id, title, created_at, updated_at, pinned, archived_at, deleted_at
             FROM conversations
-            WHERE archived_at IS NULL OR ? = 1
+            WHERE (deleted_at IS NULL OR ? = 1)
+              AND (deleted_at IS NOT NULL OR archived_at IS NULL OR ? = 1)
             ORDER BY pinned DESC, updated_at DESC
             LIMIT ?
             """,
-            (1 if include_archived else 0, limit),
+            (
+                1 if include_deleted else 0,
+                1 if include_archived else 0,
+                limit,
+            ),
         ).fetchall()
 
-    return [{**dict(row), "pinned": bool(row["pinned"])} for row in rows]
+    return [_serialize_conversation(row) for row in rows]
 
 
 def get_conversation(conversation_id: str) -> dict | None:
     with _connection() as connection:
         row = connection.execute(
-            """SELECT id, title, created_at, updated_at, pinned, archived_at
+            """SELECT id, title, created_at, updated_at, pinned, archived_at, deleted_at
                FROM conversations WHERE id = ?""",
             (conversation_id,),
         ).fetchone()
-    return {**dict(row), "pinned": bool(row["pinned"])} if row else None
+    return _serialize_conversation(row) if row else None
+
+
+def _serialize_conversation(row) -> dict:
+    item = {**dict(row), "pinned": bool(row["pinned"])}
+    deleted_at = item.get("deleted_at")
+    item["purge_after"] = (
+        datetime.fromisoformat(deleted_at)
+        + timedelta(days=DELETED_CONVERSATION_RETENTION_DAYS)
+    ).isoformat() if deleted_at else None
+    return item
 
 
 def conversation_exists(conversation_id: str) -> bool:
@@ -304,7 +372,7 @@ def conversation_exists(conversation_id: str) -> bool:
             """
             SELECT id
             FROM conversations
-            WHERE id = ?
+            WHERE id = ? AND deleted_at IS NULL
             """,
             (conversation_id,),
         ).fetchone()

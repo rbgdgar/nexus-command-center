@@ -25,7 +25,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.19.0", "status": "online"
+            "name": "NEXUS", "version": "2.20.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -104,7 +104,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.json()["version"], "2.19.0")
+        self.assertEqual(allowed.json()["version"], "2.20.0")
         self.assertIn(allowed.json()["state"], {"operational", "attention"})
         pwa = next(
             item for item in allowed.json()["services"]
@@ -338,15 +338,21 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("detail", response.json())
 
     async def test_conversation_delete_contract(self):
-        with patch("backend.main.delete_conversation", return_value=True):
+        deleted_conversation = {
+            "id": "conversation-id",
+            "deleted_at": "2026-08-30T00:00:00+00:00",
+            "purge_after": "2026-09-29T00:00:00+00:00",
+        }
+        with patch("backend.main.trash_conversation", return_value=deleted_conversation):
             deleted = await self.client.delete("/api/conversations/conversation-id")
-        with patch("backend.main.delete_conversation", return_value=False):
+        with patch("backend.main.trash_conversation", return_value=None):
             missing = await self.client.delete("/api/conversations/missing")
 
         self.assertEqual(deleted.status_code, 200)
         self.assertEqual(deleted.json(), {
             "deleted": True,
             "conversation_id": "conversation-id",
+            "purge_after": "2026-09-29T00:00:00+00:00",
         })
         self.assertEqual(missing.status_code, 404)
 
@@ -358,6 +364,8 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             "updated_at": "2026-08-30T00:00:00+00:00",
             "pinned": True,
             "archived_at": None,
+            "deleted_at": None,
+            "purge_after": None,
         }
         with (
             patch("backend.main.get_conversation", return_value=conversation),
@@ -371,6 +379,29 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()["conversation"]["title"], "Renamed")
         self.assertTrue(updated.json()["conversation"]["pinned"])
+
+    async def test_conversation_restore_and_purge_contracts(self):
+        deleted = {
+            "id": "conversation-id",
+            "deleted_at": "2026-08-30T00:00:00+00:00",
+        }
+        restored = {**deleted, "deleted_at": None, "purge_after": None}
+        with patch("backend.main.restore_conversation", return_value=restored):
+            restore_response = await self.client.post(
+                "/api/conversations/conversation-id/restore"
+            )
+        with (
+            patch("backend.main.get_conversation", return_value=deleted),
+            patch("backend.main.delete_conversation", return_value=True),
+        ):
+            purge_response = await self.client.delete(
+                "/api/conversations/conversation-id/purge"
+            )
+
+        self.assertEqual(restore_response.status_code, 200)
+        self.assertIsNone(restore_response.json()["conversation"]["deleted_at"])
+        self.assertEqual(purge_response.status_code, 200)
+        self.assertTrue(purge_response.json()["purged"])
 
 
 if __name__ == "__main__":
