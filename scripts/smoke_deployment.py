@@ -81,6 +81,12 @@ def main() -> int:
         contacts_status, contacts = request_json(args.base_url, "/api/contacts", token)
         route_status, route = request_json(args.base_url, "/api/intent-routing/preview", token, "POST", {"message": "search current news"})
         plans_status, plans = request_json(args.base_url, "/api/orchestration/plans", token)
+        plan_items = plans.get("plans", []) if isinstance(plans, dict) else []
+        if plan_items:
+            plan_id = plan_items[0].get("id", "")
+            events_status, events = request_json(args.base_url, f"/api/orchestration/plans/{plan_id}/events", token)
+        else:
+            events_status, events = 200, {"events": []}
         checks["authenticated_api"] = authenticated_status == 200
         checks["operations_matrix"] = (
             operations_status == 200
@@ -92,6 +98,7 @@ def main() -> int:
         checks["contacts_status"] = contacts_status == 200 and isinstance(contacts.get("contacts"), list)
         checks["intent_route"] = route_status == 200 and route.get("intent") == "research" and route.get("approval_required") is False
         checks["orchestration_plans"] = plans_status == 200 and isinstance(plans.get("plans"), list)
+        checks["orchestration_events"] = events_status == 200 and isinstance(events.get("events"), list)
 
     print(json.dumps({"target": args.base_url, "checks": checks}, indent=2))
     return 0 if all(checks.values()) else 1

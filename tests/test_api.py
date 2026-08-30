@@ -25,7 +25,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(root.status_code, 200)
         self.assertEqual(root.json(), {
-            "name": "NEXUS", "version": "2.15.0", "status": "online"
+            "name": "NEXUS", "version": "2.16.0", "status": "online"
         })
         self.assertEqual(health.status_code, 200)
         self.assertEqual(health.json()["status"], "healthy")
@@ -104,7 +104,7 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
-        self.assertEqual(allowed.json()["version"], "2.15.0")
+        self.assertEqual(allowed.json()["version"], "2.16.0")
         self.assertIn(allowed.json()["state"], {"operational", "attention"})
         pwa = next(
             item for item in allowed.json()["services"]
@@ -285,6 +285,26 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json()["state"], "completed")
         self.assertEqual(client.chat.await_args.args[1], [])
         self.assertEqual(client.chat.await_count, 2)
+
+    async def test_orchestration_event_stream_is_redacted(self):
+        marker = "private-stream-marker-456"
+        plan = orchestration_service.create_plan(
+            f"Research {marker}", ["research"], "gemini", "gemini-test",
+        )
+        client = SimpleNamespace(
+            provider_name="gemini", model="gemini-test",
+            chat=AsyncMock(return_value=ChatModelResponse(content="private model response")),
+        )
+        await orchestration_service.execute(plan["id"], client, True)
+        response = await self.client.get(
+            f"/api/orchestration/plans/{plan['id']}/events/stream",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"].split(";")[0], "text/event-stream")
+        self.assertIn("specialist_completed", response.text)
+        self.assertNotIn(marker, response.text)
+        self.assertNotIn("private model response", response.text)
 
     async def test_missing_resources_return_not_found(self):
         responses = [

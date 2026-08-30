@@ -1146,6 +1146,13 @@ textarea:focus {
 .orchestration-summary { border-left: 3px solid #62d394; padding-left: 12px; }
 .orchestration-result { border-top: 1px solid #202733; padding-top: 14px; }
 .orchestration-result pre { white-space: pre-wrap; color: #cdd4de; font: inherit; }
+.live-indicator { color: #62d394 !important; }
+.orchestration-events { display: grid; gap: 8px; }
+.orchestration-events > div { display: grid; grid-template-columns: 90px 1fr 120px; gap: 10px; border-left: 2px solid #354155; padding: 8px 12px; }
+.orchestration-events time,
+.orchestration-events span { color: #7f8998; font-size: 11px; }
+.orchestration-events strong { text-transform: uppercase; font-size: 11px; }
+.orchestration-events p { grid-column: 2 / -1; margin: 0; }
 
 .automation-list span,
 .automation-list code,

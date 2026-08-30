@@ -27,6 +27,32 @@ async function requestJson(path, options) {
   return data;
 }
 
+async function streamJsonEvents(path, onEvent) {
+  const headers = new Headers({ Accept: "text/event-stream" });
+  const accessToken = window.sessionStorage.getItem("nexus_access_token");
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  const response = await fetch(`${API}${path}`, { headers, cache: "no-store" });
+  if (!response.ok || !response.body) {
+    let detail = `Stream failed (${response.status})`;
+    try { detail = (await response.json()).detail || detail; } catch { /* stream error */ }
+    throw new Error(detail);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    const frames = buffer.split(/\r?\n\r?\n/);
+    buffer = frames.pop() || "";
+    for (const frame of frames) {
+      const data = frame.split(/\r?\n/).filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
+      if (data) onEvent(JSON.parse(data));
+    }
+    if (done) break;
+  }
+}
+
 async function requestMedia(path) {
   const headers = new Headers();
   const accessToken = window.sessionStorage.getItem("nexus_access_token");
@@ -63,6 +89,7 @@ function App() {
   const [runnerPairing, setRunnerPairing] = useState(null);
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
   const [orchestrationPlan, setOrchestrationPlan] = useState(null);
+  const [orchestrationEvents, setOrchestrationEvents] = useState([]);
   const [research, setResearch] = useState(null);
   const [intentRoute, setIntentRoute] = useState(null);
   const [contactData, setContactData] = useState({ contacts: [], messages: [], smtp_configured: false });
@@ -212,24 +239,37 @@ function App() {
       body: JSON.stringify({ objective, specialists, provider: provider || undefined, model: modelParts.join(":") || undefined }),
     });
     setOrchestrationPlan(plan);
+    const history = await requestJson(`/api/orchestration/plans/${plan.id}/events`);
+    setOrchestrationEvents(history.events || []);
     return plan;
   }
 
   async function refreshOrchestration() {
     if (!orchestrationPlan?.id) return null;
-    const plan = await requestJson(`/api/orchestration/plans/${orchestrationPlan.id}`);
+    const [plan, history] = await Promise.all([
+      requestJson(`/api/orchestration/plans/${orchestrationPlan.id}`),
+      requestJson(`/api/orchestration/plans/${orchestrationPlan.id}/events`),
+    ]);
     setOrchestrationPlan(plan);
+    setOrchestrationEvents(history.events || []);
     return plan;
   }
 
   async function executeOrchestration() {
     if (!orchestrationPlan?.id) return null;
-    const plan = await requestJson(`/api/orchestration/plans/${orchestrationPlan.id}/execute`, {
+    const plan = await requestJson(`/api/orchestration/plans/${orchestrationPlan.id}/start`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirmed: true }),
     });
     setOrchestrationPlan(plan);
-    return plan;
+    const lastEventId = orchestrationEvents.at(-1)?.id || 0;
+    await streamJsonEvents(
+      `/api/orchestration/plans/${plan.id}/events/stream?after_id=${lastEventId}`,
+      (event) => setOrchestrationEvents((current) => current.some((item) => item.id === event.id) ? current : [...current, event]),
+    );
+    const completed = await requestJson(`/api/orchestration/plans/${plan.id}`);
+    setOrchestrationPlan(completed);
+    return completed;
   }
 
   async function loadModels() {
@@ -831,6 +871,7 @@ function App() {
           <OrchestrationPage
             agents={agentStatus.agents || []}
             plan={orchestrationPlan}
+            events={orchestrationEvents}
             models={modelCatalog.models || []}
             selectedModel={selectedModel}
             setSelectedModel={setSelectedModel}
@@ -1298,7 +1339,7 @@ function AgentsPage({ status, onRun, onError }) {
   );
 }
 
-function OrchestrationPage({ agents, plan, models, selectedModel, setSelectedModel, onPreview, onRefresh, onExecute, onOpenActivity, onError }) {
+function OrchestrationPage({ agents, plan, events, models, selectedModel, setSelectedModel, onPreview, onRefresh, onExecute, onOpenActivity, onError }) {
   const [objective, setObjective] = useState("Compare the repository architecture and propose a safe implementation plan with supporting evidence.");
   const [selected, setSelected] = useState(["research", "developer"]);
   const [working, setWorking] = useState("");
@@ -1347,6 +1388,9 @@ function OrchestrationPage({ agents, plan, models, selectedModel, setSelectedMod
       {plan.state === "blocked" && <p className="app-status error">Destructive orchestration objectives are blocked by policy.</p>}
       {plan.state === "approval_pending" && <div className="orchestration-actions"><button onClick={onOpenActivity}>Review approval</button><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh state</button></div>}
       {executable && <div className="orchestration-actions"><button onClick={() => void execute()} disabled={Boolean(working)}>{working || "Confirm & execute plan"}</button></div>}
+      {["queued", "running"].includes(plan.state) && <div className="orchestration-actions"><span className="live-indicator">Live execution connected</span><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh snapshot</button></div>}
+      <h3>Live event timeline</h3>
+      <div className="orchestration-events">{events.map((event) => <div key={event.id}><time>{new Date(event.timestamp).toLocaleTimeString()}</time><strong>{event.event_type.replaceAll("_", " ")}</strong><span>{event.specialist || event.state}</span><p>{event.detail}</p></div>)}</div>
       {plan.summary && <p className="orchestration-summary">{plan.summary}</p>}
       {(plan.results || []).map((result) => <article className="orchestration-result" key={`${result.position}-${result.specialist}`}><header><strong>{result.name}</strong><span>{result.status}</span></header>{result.response && <pre>{result.response}</pre>}{result.error && <code>{result.error}</code>}</article>)}
     </section>}

@@ -18,6 +18,10 @@ MAX_PLAN_STEPS = 4
 MAX_PROVIDER_CALLS = MAX_PLAN_STEPS + 1
 PLAN_TTL_MINUTES = 30
 EXECUTION_TIMEOUT_SECONDS = 90
+TERMINAL_STATES = {
+    "blocked", "completed", "completed_with_errors", "timed_out",
+    "failed", "cancelled", "expired",
+}
 
 DESTRUCTIVE_TERMS = (
     "destroy", "wipe", "erase", "drop database", "format disk",
@@ -53,6 +57,7 @@ class OrchestrationService:
     ) -> None:
         self.database_path = Path(database_path) if database_path else None
         self.database_url = database_url
+        self._tasks: dict[str, asyncio.Task] = {}
 
     def _connection(self):
         return database_connection(self.database_path, self.database_url)
@@ -70,6 +75,14 @@ class OrchestrationService:
                     created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
                     started_at TEXT, completed_at TEXT
                 );
+                CREATE TABLE IF NOT EXISTS orchestration_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    plan_id TEXT NOT NULL, event_type TEXT NOT NULL,
+                    state TEXT NOT NULL, specialist TEXT,
+                    detail TEXT NOT NULL, timestamp TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS orchestration_events_plan_id
+                    ON orchestration_events (plan_id, id);
                 """
             )
 
@@ -156,6 +169,11 @@ class OrchestrationService:
             "orchestration_plan_created", plan_id=plan_id,
             risk_level=risk_level, step_count=len(steps),
         )
+        self._event(
+            plan_id, "plan_blocked" if state == "blocked" else "plan_previewed",
+            state, None,
+            "Destructive objective blocked" if state == "blocked" else "Plan preview stored",
+        )
         return self.get_plan(plan_id) or {}
 
     def mark_approval_pending(self, plan_id: str, approval_id: str) -> dict[str, Any]:
@@ -166,6 +184,10 @@ class OrchestrationService:
                 WHERE id = ? AND risk_level = 'SAFE_WRITE' AND state = 'previewed'""",
                 (approval_id, plan_id),
             )
+        self._event(
+            plan_id, "approval_pending", "approval_pending", None,
+            "Safe-write objective is waiting for approval",
+        )
         return self.get_plan(plan_id) or {}
 
     def authorize(self, plan_id: str) -> dict[str, Any]:
@@ -178,6 +200,10 @@ class OrchestrationService:
             self._set_state(plan_id, "expired")
             raise ValueError("Orchestration plan expired")
         self._set_state(plan_id, "authorized")
+        self._event(
+            plan_id, "plan_authorized", "authorized", None,
+            "Safe-write objective authorized for read-only specialist analysis",
+        )
         log_event("orchestration_plan_authorized", plan_id=plan_id)
         return {"plan_id": plan_id, "state": "authorized"}
 
@@ -197,7 +223,20 @@ class OrchestrationService:
             ).fetchall()
         return [self._decode(row) for row in rows]
 
-    async def execute(self, plan_id: str, model_client: Any, confirmed: bool) -> dict[str, Any]:
+    def list_events(
+        self, plan_id: str, after_id: int = 0, limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(limit, 200))
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT id, plan_id, event_type, state, specialist, detail, timestamp
+                FROM orchestration_events WHERE plan_id = ? AND id > ?
+                ORDER BY id ASC LIMIT ?""",
+                (plan_id, max(0, after_id), limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def queue_execution(self, plan_id: str, confirmed: bool) -> dict[str, Any]:
         if not confirmed:
             raise ValueError("Explicit plan confirmation is required before execution")
         plan = self.get_plan(plan_id)
@@ -205,23 +244,69 @@ class OrchestrationService:
             raise ValueError("Orchestration plan not found")
         if self._expired(plan):
             self._set_state(plan_id, "expired")
+            self._event(plan_id, "plan_expired", "expired", None, "Plan expired before execution")
             raise ValueError("Orchestration plan expired")
         if plan["risk_level"] == "DESTRUCTIVE":
             raise ValueError("Destructive orchestration plans are blocked")
         allowed_state = "authorized" if plan["risk_level"] == "SAFE_WRITE" else "previewed"
         if plan["state"] != allowed_state:
             raise ValueError(f"Plan cannot execute while state is {plan['state']}")
+        with self._connection() as connection:
+            cursor = connection.execute(
+                "UPDATE orchestration_plans SET state = 'queued' WHERE id = ? AND state = ?",
+                (plan_id, allowed_state),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Plan is already running or has been executed")
+        self._event(plan_id, "execution_queued", "queued", None, "Bounded execution queued")
+        return self.get_plan(plan_id) or {}
+
+    def start_execution(
+        self, plan_id: str, model_client: Any, confirmed: bool,
+    ) -> dict[str, Any]:
+        plan = self.queue_execution(plan_id, confirmed)
+        task = asyncio.create_task(self._execute_queued(plan_id, model_client))
+        self._tasks[plan_id] = task
+        task.add_done_callback(lambda finished: self._task_finished(plan_id, finished))
+        return plan
+
+    def _task_finished(self, plan_id: str, task: asyncio.Task) -> None:
+        self._tasks.pop(plan_id, None)
+        if task.cancelled():
+            return
+        error = task.exception()
+        if error:
+            log_event(
+                "orchestration_background_failure", plan_id=plan_id,
+                error=error.__class__.__name__,
+            )
+
+    async def execute(self, plan_id: str, model_client: Any, confirmed: bool) -> dict[str, Any]:
+        self.queue_execution(plan_id, confirmed)
+        return await self._execute_queued(plan_id, model_client)
+
+    async def _execute_queued(self, plan_id: str, model_client: Any) -> dict[str, Any]:
+        plan = self.get_plan(plan_id)
+        if not plan:
+            raise ValueError("Orchestration plan not found")
+        if plan["state"] != "queued":
+            raise ValueError(f"Plan cannot execute while state is {plan['state']}")
 
         with self._connection() as connection:
             cursor = connection.execute(
                 """UPDATE orchestration_plans SET state = 'running', started_at = ?
-                WHERE id = ? AND state = ?""",
-                (_now().isoformat(), plan_id, allowed_state),
+                WHERE id = ? AND state = 'queued'""",
+                (_now().isoformat(), plan_id),
             )
             if cursor.rowcount != 1:
                 raise ValueError("Plan is already running or has been executed")
+        self._event(plan_id, "execution_started", "running", None, "Bounded execution started")
 
         async def run_step(step: dict[str, Any]) -> dict[str, Any]:
+            self._event(
+                plan_id, "specialist_started", "running", step["specialist"],
+                "Specialist analysis started",
+            )
             messages = [
                 {
                     "role": "system",
@@ -235,12 +320,20 @@ class OrchestrationService:
             ]
             try:
                 response = await model_client.chat(messages, [])
+                self._event(
+                    plan_id, "specialist_completed", "running", step["specialist"],
+                    "Specialist analysis completed",
+                )
                 return {
                     "position": step["position"], "specialist": step["specialist"],
                     "name": step["name"], "status": "completed",
                     "response": response.content,
                 }
             except Exception as error:
+                self._event(
+                    plan_id, "specialist_failed", "running", step["specialist"],
+                    "Specialist analysis failed",
+                )
                 return {
                     "position": step["position"], "specialist": step["specialist"],
                     "name": step["name"], "status": "failed", "error": str(error),
@@ -281,14 +374,26 @@ class OrchestrationService:
                     }),
                 },
             ]
+            self._event(
+                plan_id, "synthesis_started", "running", None,
+                "Final synthesis started",
+            )
             try:
                 synthesis = await model_client.chat(synthesis_messages, [])
+                self._event(
+                    plan_id, "synthesis_completed", "running", None,
+                    "Final synthesis completed",
+                )
                 summary = (
                     f"{completed} of {len(results)} bounded specialists completed; "
                     "no tools or recursive agents were used.\n\n"
                     f"{synthesis.content}"
                 )
             except Exception as error:
+                self._event(
+                    plan_id, "synthesis_failed", "running", None,
+                    "Final synthesis failed",
+                )
                 state = "completed_with_errors"
                 summary = (
                     f"{completed} of {len(results)} bounded specialists completed, but "
@@ -305,6 +410,18 @@ class OrchestrationService:
             results = []
             state = "timed_out"
             summary = f"The plan exceeded its {EXECUTION_TIMEOUT_SECONDS}-second runtime limit."
+            self._event(
+                plan_id, "execution_timed_out", state, None,
+                "Execution reached its fixed runtime limit",
+            )
+        except asyncio.CancelledError:
+            self._set_state(plan_id, "cancelled")
+            self._event(plan_id, "execution_cancelled", "cancelled", None, "Execution cancelled")
+            raise
+        except Exception:
+            self._set_state(plan_id, "failed")
+            self._event(plan_id, "execution_failed", "failed", None, "Execution failed")
+            raise
 
         with self._connection() as connection:
             connection.execute(
@@ -313,6 +430,7 @@ class OrchestrationService:
                 (state, json.dumps(results), summary, _now().isoformat(), plan_id),
             )
         log_event("orchestration_plan_completed", plan_id=plan_id, state=state)
+        self._event(plan_id, "execution_completed", state, None, "Bounded execution finished")
         return self.get_plan(plan_id) or {}
 
     def _set_state(self, plan_id: str, state: str) -> None:
@@ -320,6 +438,22 @@ class OrchestrationService:
             connection.execute(
                 "UPDATE orchestration_plans SET state = ? WHERE id = ?",
                 (state, plan_id),
+            )
+
+    def _event(
+        self, plan_id: str, event_type: str, state: str,
+        specialist: str | None, detail: str,
+    ) -> None:
+        with self._connection() as connection:
+            connection.execute(
+                """INSERT INTO orchestration_events
+                (plan_id, event_type, state, specialist, detail, timestamp)
+                VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    plan_id, event_type[:80], state[:40],
+                    specialist[:80] if specialist else None,
+                    detail[:200], _now().isoformat(),
+                ),
             )
 
     @staticmethod

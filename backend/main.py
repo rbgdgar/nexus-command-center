@@ -1,5 +1,6 @@
 import base64
 import asyncio
+import json
 import re
 import secrets
 import time
@@ -11,7 +12,7 @@ from xml.etree import ElementTree
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
@@ -66,7 +67,7 @@ from backend.app.integrations.infrastructure import infrastructure_status
 from backend.app.integrations.web_research import web_research_adapter
 from backend.app.integrations.contacts import contact_messaging_service
 from backend.app.agents.specialists import get_specialist, list_specialist_agents
-from backend.app.agents.orchestration import orchestration_service
+from backend.app.agents.orchestration import TERMINAL_STATES, orchestration_service
 from backend.app.voice.providers import (
     DisabledSpeechToText,
     DisabledTextToSpeech,
@@ -82,7 +83,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.15.0"
+APP_VERSION = "2.16.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -985,6 +986,69 @@ async def execute_orchestration_plan(
         )
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.post("/api/orchestration/plans/{plan_id}/start", status_code=202)
+async def start_orchestration_plan(
+    plan_id: str, request: OrchestrationExecuteRequest,
+):
+    plan = orchestration_service.get_plan(plan_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Orchestration plan not found")
+    try:
+        model_client = model_registry.routed(plan["provider"], plan["model"])
+        return orchestration_service.start_execution(
+            plan_id, model_client, request.confirmed,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/api/orchestration/plans/{plan_id}/events")
+async def orchestration_plan_events(
+    plan_id: str, after_id: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=200),
+):
+    if not orchestration_service.get_plan(plan_id):
+        raise HTTPException(status_code=404, detail="Orchestration plan not found")
+    return {"events": orchestration_service.list_events(plan_id, after_id, limit)}
+
+
+@app.get("/api/orchestration/plans/{plan_id}/events/stream")
+async def stream_orchestration_plan_events(
+    plan_id: str, request: Request, after_id: int = Query(0, ge=0),
+):
+    if not orchestration_service.get_plan(plan_id):
+        raise HTTPException(status_code=404, detail="Orchestration plan not found")
+    header_cursor = request.headers.get("last-event-id", "")
+    cursor = max(after_id, int(header_cursor) if header_cursor.isdigit() else 0)
+
+    async def stream():
+        nonlocal cursor
+        yield "retry: 1000\n\n"
+        idle_cycles = 0
+        while not await request.is_disconnected():
+            events = await asyncio.to_thread(
+                orchestration_service.list_events, plan_id, cursor, 100,
+            )
+            for event in events:
+                cursor = event["id"]
+                yield (
+                    f"id: {event['id']}\n"
+                    f"event: {event['event_type']}\n"
+                    f"data: {json.dumps(event)}\n\n"
+                )
+            plan = await asyncio.to_thread(orchestration_service.get_plan, plan_id)
+            if plan and plan["state"] in TERMINAL_STATES and not events:
+                break
+            idle_cycles += 1
+            if idle_cycles % 20 == 0:
+                yield ": keepalive\n\n"
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(
+        stream(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/research/search")

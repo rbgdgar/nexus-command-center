@@ -116,3 +116,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Up to four specialists run with one provider call each plus one final synthesis call, a 90-second overall timeout, empty tool lists, and recursive delegation disabled.
 - Destructive objectives remain blocked; safe-write objectives must pass through the existing approval queue before analysis can run.
 - Completed plans retain per-specialist contributions and failures with a consolidated execution summary.
+
+## V2.16 - Live agent operations (completed)
+
+- Preview-confirmed plans can start once in the background while an authenticated event stream reports queued, running, specialist, synthesis, and terminal states.
+- The event timeline is durable across page refreshes and contains metadata only; objectives, prompts, responses, credentials, and raw exceptions are excluded.
+- The existing synchronous execution contract remains available, and all V2.15 provider-call, timeout, tool, recursion, approval, and destructive-action limits remain enforced.
