@@ -9,9 +9,10 @@ NEXUS is at V2.21.0 on `main`; the live Render deployment still reflects the lat
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
 - Recruiter showcase: https://github.com/rbgdgar/nexus-command-center-showcase
+- Verified tokenless walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
 - Static recruiter walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
 - Implementation baseline: V2.21 bulk conversation management and sidebar polish milestone
-- Latest commit: `ef2a41b` (`chore: ignore independent showcase checkout`)
+- Current implementation baseline: `79766ea` (`docs: synchronize v2.21 project documentation`)
 - Latest GitHub validation: passed — [Validate NEXUS run 33331909822](https://github.com/rbgdgar/nexus-command-center/actions/runs/33331909822)
 - Cloud Run deployment workflow: skipped; deployment remains intentionally gated
 - Local validation: 110 tests, backend compile/import, frontend lint/build all passed
@@ -75,11 +76,10 @@ is explicitly approved and independently verified.
 - [ ] Perform browser verification of sidebar selection, independent scrolling, width adjustment, and bulk actions.
 - [ ] Record the deployment timestamp, commit, endpoint results, and any rollback decision here.
 
-The static anonymous recruiter walkthrough is available through GitHub Pages. The
-full anonymous backend demo host is not provisioned yet. The showcase repository is public,
-but no public demo URL should be advertised until a separate host is configured
+The static anonymous recruiter walkthrough is live and requires no token. The
+full anonymous backend demo host is not provisioned yet. It must be configured
 with `NEXUS_DEMO_MODE=true`, no secrets, disposable data, and independent endpoint
-and browser verification.
+and browser verification before it is advertised as a backend demo.
 
 ## Optional configuration still pending
 

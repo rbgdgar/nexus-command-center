@@ -94,10 +94,10 @@ procedures are maintained in [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
 For a start-to-current overview, see [`docs/PROJECT-SUMMARY.md`](docs/PROJECT-SUMMARY.md)
 and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-For recruiter-friendly capabilities, V2.21 progress, and the planned anonymous
-read-only experience, see the [NEXUS recruiter showcase repository](https://github.com/rbgdgar/nexus-command-center-showcase).
-The showcase is separate from this token-protected deployment and will receive a
-live demo URL only after its isolated host is independently verified.
+For recruiter-friendly capabilities and the tokenless V2.21 walkthrough, see the
+[NEXUS recruiter showcase repository](https://github.com/rbgdgar/nexus-command-center-showcase)
+or open the [live static demo](https://rbgdgar.github.io/nexus-command-center-showcase/).
+The showcase is separate from this token-protected deployment.
 
 ## Full project source and local development
 
