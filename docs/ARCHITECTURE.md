@@ -1,13 +1,15 @@
 # NEXUS architecture
 
-The diagram shows the production path and the local-first path. Both use the
-same application and safety boundaries; only the model/database/runner targets
-change by environment.
+The diagram shows the protected production path, local-first path, and the
+separate anonymous recruiter walkthrough. The static walkthrough has no backend
+or secrets; the optional full demo uses the same application with demo-mode
+write blocking and disposable data.
 
 ```mermaid
 flowchart TB
     User[User browser or installed PWA]
-    Host[Render Free or optional Cloud Run]
+    Host[Render protected service or optional Cloud Run]
+    Showcase[GitHub Pages recruiter walkthrough\nstatic, read-only, no token]
     UI[React/Vite Command Center\nchat, agents, media, runner, approvals]
     API[FastAPI application\nrequest IDs, auth, security headers]
     Core[Core services\nconversations, memory, projects, automations, voice]
@@ -26,6 +28,7 @@ flowchart TB
     Ollama[Ollama local models]
 
     User --> Host --> UI --> API
+    User -. anonymous viewing .-> Showcase
     API --> Core
     API --> Safety
     Core --> DB
@@ -82,4 +85,4 @@ sequenceDiagram
 | Files/media | Local ignored directories | Ephemeral Render filesystem unless external storage is added |
 | Machine actions | Local Runner process | Same runner polls outbound to the online API |
 | Deployment | Manual/local | GitHub Actions validation; Render Blueprint; optional Cloud Run workflow |
-
+| Recruiter demo | Not applicable | GitHub Pages walkthrough; optional isolated Render demo with `NEXUS_DEMO_MODE=true` |

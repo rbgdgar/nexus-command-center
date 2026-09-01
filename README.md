@@ -1,9 +1,12 @@
-# NEXUS
+# NEXUS Command Center
 
 NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. Version 2.9 includes persistent conversations and memory,
+SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. It includes persistent conversations and memory,
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
+
+The current implementation baseline is V2.21.0, including selectable conversations
+and bulk archive, restore, delete, and purge controls.
 
 The V2.2 Operations Matrix reports which providers and services are ready,
 policy-blocked, or awaiting configuration instead of presenting every catalog
@@ -56,15 +59,35 @@ stores it in protected Media Studio storage rather than exposing a filesystem pa
 | V2.7 | Media and volume controls | Fixed approval-gated Windows media-key operations through the local runner |
 | V2.8 | Allowlisted application launcher | Local-only configured application IDs with fixed argument arrays |
 | V2.9 | Protected screenshots | Approval-gated local capture with authenticated protected-media upload |
+| V2.10 | Structured research | Bounded DuckDuckGo search and Google News RSS adapters |
+| V2.11 | Confirmed messaging | Consent-bound SMTP preview and final approval workflow |
+| V2.12 | Local GGUF inference | Fixed no-shell llama.cpp execution with bounded inputs |
+| V2.13 | Tray companion | Explicitly launched Windows online, attention, and offline states |
+| V2.14 | Intent routing | Non-executing safety and approval route visualization |
+| V2.15 | Multi-agent orchestration | Preview-confirmed bounded specialist plans |
+| V2.16 | Live agent operations | Durable redacted events and background execution |
+| V2.17 | Operator recovery | Idempotent cancellation and interrupted-run recovery |
+| V2.18 | Adjustable workspace | Independent scrolling, compact mode, and sidebar resizing |
+| V2.19 | Conversation organization | Search, rename, pin, archive, and restore controls |
+| V2.20 | Conversation recovery | Recently deleted recovery, purge confirmation, and sorting |
+| V2.21 | Bulk conversation management | Sidebar selection and batch archive, restore, delete, and purge |
 
-## Live deployment
+## Live deployment and demo status
 
-NEXUS Command Center is running at
+The existing authenticated NEXUS Command Center is running at
 [nexus-command-center-r3h8.onrender.com](https://nexus-command-center-r3h8.onrender.com/).
 The protected application uses Gemini for online inference and Neon PostgreSQL
 for persistent data. Its public health endpoint is available at
 [`/health`](https://nexus-command-center-r3h8.onrender.com/health); application
 APIs require the configured NEXUS bearer token.
+
+An anonymous recruiter demo is available as a static read-only walkthrough at
+[rbgdgar.github.io/nexus-command-center-showcase](https://rbgdgar.github.io/nexus-command-center-showcase/).
+The full backend demo is prepared as an isolated read-only deployment. It
+uses `NEXUS_DEMO_MODE=true`, disposable fictional data, no provider keys,
+no runner credentials, and no production database. The live demo URL will be
+added only after anonymous endpoint and browser verification. Do not use the
+token-protected URL as the recruiter demo.
 
 The delivery sequence is documented in [`ROADMAP.md`](ROADMAP.md), and production
 procedures are maintained in [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
@@ -75,6 +98,12 @@ For recruiter-friendly capabilities, V2.21 progress, and the planned anonymous
 read-only experience, see the [NEXUS recruiter showcase repository](https://github.com/rbgdgar/nexus-command-center-showcase).
 The showcase is separate from this token-protected deployment and will receive a
 live demo URL only after its isolated host is independently verified.
+
+## Full project source and local development
+
+The runnable source, environment template, Docker configuration, tests, and
+frontend are maintained in the [main repository](https://github.com/rbgdgar/nexus-command-center).
+The following commands apply when working from that repository.
 
 ## Prerequisites
 

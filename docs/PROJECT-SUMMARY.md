@@ -6,8 +6,9 @@ deployable command center without giving up local control or safety gates.
 
 ## Where it is now
 
-- **Release:** V2.9.0
-- **Repository:** https://github.com/rbgdgar/nexus-command-center
+- **Release:** V2.21.0
+- **Showcase repository:** https://github.com/rbgdgar/nexus-command-center-showcase
+- **Full source repository:** https://github.com/rbgdgar/nexus-command-center
 - **Online service:** https://nexus-command-center-r3h8.onrender.com/
 - **Primary online model:** Gemini free-tier route
 - **Strict no-billing host:** Render Free; Cloud Run remains optional but requires a billing account
@@ -32,6 +33,18 @@ deployable command center without giving up local control or safety gates.
 | V2.7 | Fixed media and volume controls | Approval-gated Windows media keys without arbitrary command input |
 | V2.8 | Allowlisted application launcher | Fixed local executable arrays selected only by application ID |
 | V2.9 | Protected screenshot capture | Approval-gated local PNGs stored through protected media assets |
+| V2.10 | Structured research | Bounded search and current-news adapters |
+| V2.11 | Confirmed messaging | Consent-bound SMTP with preview and final approval |
+| V2.12 | Local GGUF inference | Fixed no-shell llama.cpp provider |
+| V2.13 | Tray companion | Explicit local online, attention, and offline states |
+| V2.14 | Intent routing | Non-executing route and safety visualization |
+| V2.15 | Multi-agent orchestration | Preview-confirmed bounded specialist plans |
+| V2.16 | Live agent operations | Durable redacted event timelines |
+| V2.17 | Operator recovery | Cancellation and interrupted-run recovery |
+| V2.18 | Adjustable workspace | Independent scrolling, compact mode, and resizing |
+| V2.19 | Conversation organization | Search, rename, pin, archive, and restore |
+| V2.20 | Conversation recovery | Recently deleted recovery, purge, and sorting |
+| V2.21 | Bulk conversation management | Sidebar selection and batch conversation actions |
 
 ## Main capabilities
 
@@ -42,6 +55,7 @@ deployable command center without giving up local control or safety gates.
 5. Five bounded specialist agents that remain inside NEXUS safety controls.
 6. Voice input, controlled automations, approvals, notifications, and audit-friendly logs.
 7. Local Runner operations: system info, Git status/diff, safe file listing/reading, approval-gated create-only text files, speech, fixed media controls, local allowlisted applications, and protected screenshot capture.
+8. Recruiter demo boundary: anonymous read-only access through explicit demo mode, with no production secrets, runner credentials, or mutable API operations.
 
 ## Safety and cost boundaries
 
