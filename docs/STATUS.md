@@ -1,15 +1,17 @@
 # NEXUS project status
 
-Last recorded: 2026-08-30
+Last recorded: 2026-09-02
 
 ## Current release
 
-NEXUS is at V2.21.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next deploy:
+NEXUS is at V2.21.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next approved deploy:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
 - Implementation baseline: V2.21 bulk conversation management and sidebar polish milestone
-- Latest GitHub validation: pending after push
+- Latest commit: `f8655aee337fe0afd0855134f7570c338617af19` (`feat: add bulk conversation management`)
+- Latest GitHub validation: passed — [Validate NEXUS run 33331909822](https://github.com/rbgdgar/nexus-command-center/actions/runs/33331909822)
+- Cloud Run deployment workflow: skipped; deployment remains intentionally gated
 - Local validation: 109 tests, backend compile/import, frontend lint/build all passed
 
 ## Delivered milestones
@@ -54,6 +56,22 @@ NEXUS is at V2.21.0 on `main`; the live Render deployment still reflects the lat
 - OpenAI Docs MCP: five tools discovered and `search_openai_docs` executed.
 - All five specialist agents report `ready`.
 - PWA manifest, icon, and service worker return HTTP 200.
+
+## V2.21 pre-deployment gate
+
+V2.21 is implemented, committed, pushed, and validated in GitHub Actions, but it
+has not been promoted to Render. Keep the live service on V2.20 until the release
+is explicitly approved and independently verified.
+
+- [x] V2.21 sidebar selection and bulk archive, restore, delete, and purge controls implemented.
+- [x] Local validation passed: compile/import, 109 tests, frontend lint, and frontend build.
+- [x] GitHub Actions validation passed for commit `f8655ae`.
+- [x] No deployment workflow ran for the V2.21 push.
+- [ ] Approve the Render deployment.
+- [ ] Confirm the Render release reports `/api/config` version `2.21.0`.
+- [ ] Run the authenticated deployment smoke test and confirm `/health` and `/ready`.
+- [ ] Perform browser verification of sidebar selection, independent scrolling, width adjustment, and bulk actions.
+- [ ] Record the deployment timestamp, commit, endpoint results, and any rollback decision here.
 
 ## Optional configuration still pending
 
