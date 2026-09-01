@@ -83,10 +83,13 @@ APIs require the configured NEXUS bearer token.
 
 An anonymous recruiter demo is available as a static read-only walkthrough at
 [rbgdgar.github.io/nexus-command-center-showcase](https://rbgdgar.github.io/nexus-command-center-showcase/).
-The full backend demo is prepared as an isolated read-only deployment. It
+The full backend demo is live at
+[nexus-command-center-demo.onrender.com](https://nexus-command-center-demo.onrender.com/)
+as an isolated read-only deployment. It
 uses `NEXUS_DEMO_MODE=true`, disposable fictional data, no provider keys,
-no runner credentials, and no production database. The live demo URL will be
-added only after anonymous endpoint and browser verification. Do not use the
+no runner credentials, and no production database. The verified backend reports
+`demo_mode: true` and `authentication_required: false`.
+Do not use the
 token-protected URL as the recruiter demo.
 
 The delivery sequence is documented in [`ROADMAP.md`](ROADMAP.md), and production
@@ -96,7 +99,8 @@ and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 For recruiter-friendly capabilities and the tokenless V2.21 walkthrough, see the
 [NEXUS recruiter showcase repository](https://github.com/rbgdgar/nexus-command-center-showcase)
-or open the [live static demo](https://rbgdgar.github.io/nexus-command-center-showcase/).
+or open the [live static demo](https://rbgdgar.github.io/nexus-command-center-showcase/)
+or [full Render demo](https://nexus-command-center-demo.onrender.com/).
 The showcase is separate from this token-protected deployment.
 
 ## Full project source and local development

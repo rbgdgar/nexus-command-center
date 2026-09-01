@@ -10,6 +10,7 @@ NEXUS is at V2.21.0 on `main`; the live Render deployment still reflects the lat
 - Repository: https://github.com/rbgdgar/nexus-command-center
 - Recruiter showcase: https://github.com/rbgdgar/nexus-command-center-showcase
 - Verified tokenless walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
+- Verified full V2.21 demo: https://nexus-command-center-demo.onrender.com/
 - Static recruiter walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
 - Implementation baseline: V2.21 bulk conversation management and sidebar polish milestone
 - Current implementation baseline: `79766ea` (`docs: synchronize v2.21 project documentation`)
@@ -76,10 +77,11 @@ is explicitly approved and independently verified.
 - [ ] Perform browser verification of sidebar selection, independent scrolling, width adjustment, and bulk actions.
 - [ ] Record the deployment timestamp, commit, endpoint results, and any rollback decision here.
 
-The static anonymous recruiter walkthrough is live and requires no token. The
-full anonymous backend demo host is not provisioned yet. It must be configured
-with `NEXUS_DEMO_MODE=true`, no secrets, disposable data, and independent endpoint
-and browser verification before it is advertised as a backend demo.
+The static anonymous recruiter walkthrough and full anonymous backend demo are
+live and require no token. The backend demo reports V2.21.0, `demo_mode: true`,
+and `authentication_required: false`; it contains fictional seed data and rejects
+state-changing requests with HTTP 403. The protected Render deployment remains
+separate and is still governed by the V2.21 production approval gate.
 
 ## Optional configuration still pending
 
