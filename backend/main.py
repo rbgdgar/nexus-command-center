@@ -133,6 +133,15 @@ stt_provider = (
 
 @app.middleware("http")
 async def require_api_access(request: Request, call_next):
+    if (
+        settings.demo_mode
+        and request.url.path.startswith("/api/")
+        and request.method not in {"GET", "HEAD", "OPTIONS"}
+    ):
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "This public showcase is read-only demo mode"},
+        )
     runner_worker = (
         request.url.path.startswith("/api/runner/nodes/")
         and request.url.path.rsplit("/", 1)[-1] in {"poll", "result", "heartbeat", "screenshot"}
@@ -365,6 +374,7 @@ async def root():
 async def public_config():
     return {
         "authentication_required": bool(settings.access_token),
+        "demo_mode": settings.demo_mode,
         "model_provider": settings.model_provider,
         "model": model_registry.public_catalog()["default_model"],
         "version": app.version,

@@ -64,6 +64,25 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(wrong.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
 
+    async def test_demo_mode_is_public_but_read_only(self):
+        original = settings.demo_mode
+        settings.demo_mode = True
+        try:
+            config = await self.client.get("/api/config")
+            collections = await self.client.get("/api/conversations")
+            blocked = await self.client.post("/api/automations", json={})
+        finally:
+            settings.demo_mode = original
+
+        self.assertEqual(config.status_code, 200)
+        self.assertTrue(config.json()["demo_mode"])
+        self.assertEqual(collections.status_code, 200)
+        self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(
+            blocked.json()["detail"],
+            "This public showcase is read-only demo mode",
+        )
+
     async def test_read_only_collection_contracts(self):
         contracts = {
             "/api/conversations": "conversations",
