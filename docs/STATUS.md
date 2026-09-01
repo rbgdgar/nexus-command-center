@@ -8,6 +8,7 @@ NEXUS is at V2.21.0 on `main`; the live Render deployment still reflects the lat
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
+- Recruiter showcase: https://github.com/rbgdgar/nexus-command-center-showcase
 - Implementation baseline: V2.21 bulk conversation management and sidebar polish milestone
 - Latest commit: `f8655aee337fe0afd0855134f7570c338617af19` (`feat: add bulk conversation management`)
 - Latest GitHub validation: passed — [Validate NEXUS run 33331909822](https://github.com/rbgdgar/nexus-command-center/actions/runs/33331909822)
@@ -72,6 +73,11 @@ is explicitly approved and independently verified.
 - [ ] Run the authenticated deployment smoke test and confirm `/health` and `/ready`.
 - [ ] Perform browser verification of sidebar selection, independent scrolling, width adjustment, and bulk actions.
 - [ ] Record the deployment timestamp, commit, endpoint results, and any rollback decision here.
+
+The anonymous demo host is not provisioned yet. The showcase repository is public,
+but no public demo URL should be advertised until a separate host is configured
+with `NEXUS_DEMO_MODE=true`, no secrets, disposable data, and independent endpoint
+and browser verification.
 
 ## Optional configuration still pending
 
