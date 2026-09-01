@@ -33,3 +33,6 @@ data/
 # Logs
 *.log
 logs/
+
+# Independent recruiter showcase repository
+nexus-command-center-showcase/
