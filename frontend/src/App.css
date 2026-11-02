@@ -989,6 +989,7 @@ textarea:focus {
 
 .approval-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -1545,4 +1546,16 @@ textarea:focus {
   .vision-core { position: absolute; right: 22px; bottom: 28px; width: 120px; height: 120px; }
   .ops-summary { grid-template-columns: auto 1fr; }
   .ops-summary code, .ops-summary button { grid-column: 1 / -1; }
+}
+
+.approval-passphrase {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+
+.approval-passphrase input {
+  width: 100%;
 }

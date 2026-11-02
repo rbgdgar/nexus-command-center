@@ -133,11 +133,23 @@ class ApprovalManager:
             "target": target, "risk_level": definition.risk_level.value,
         }
 
+    def get(self, approval_id: str) -> dict | None:
+        with self._connection() as connection:
+            row = connection.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
+        return self._decode(row) if row else None
+
     def resolve(self, approval_id: str, approved: bool) -> dict | None:
         with self._connection() as connection:
             row = connection.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
-        if not row or row["state"] != "pending":
-            return None
+            if not row or row["state"] != "pending":
+                return None
+            # Atomically claim the approval so concurrent decisions cannot both execute it.
+            claimed = connection.execute(
+                "UPDATE approvals SET state = 'resolving' WHERE id = ? AND state = 'pending'",
+                (approval_id,),
+            )
+            if claimed.rowcount != 1:
+                return None
         arguments = json.loads(row["arguments"])
         state = "approved" if approved else "denied"
         result: Any = {"message": "Approval denied"}

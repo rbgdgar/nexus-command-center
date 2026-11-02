@@ -27,6 +27,8 @@ services:
         sync: false
       - key: NEXUS_ACCESS_TOKEN
         generateValue: true
+      - key: NEXUS_APPROVAL_PASSPHRASE
+        sync: false
       - key: NEXUS_SERVE_FRONTEND
         value: true
       - key: NEXUS_AUTOMATION_ENABLED

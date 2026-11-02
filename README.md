@@ -228,6 +228,13 @@ media, research, and agent calls), and 10 failed tokens in 5 minutes lock that
 client out for the rest of the window. The container runs as a non-root user and
 trusts the platform proxy's `X-Forwarded-Proto` so HTTPS checks and HSTS apply.
 
+Approving runner jobs, outbound messages, Terraform apply, or any privileged tool
+also requires `NEXUS_APPROVAL_PASSPHRASE`, entered on the approval card and sent
+only in the `X-NEXUS-Approval` header. With an access token configured, those
+approvals are refused until the passphrase is set; five wrong attempts pause
+step-up approvals for 15 minutes. A stolen access token alone can no longer
+approve actions that leave NEXUS.
+
 ## Online deployment
 
 Online instances use a pooled Neon PostgreSQL connection in

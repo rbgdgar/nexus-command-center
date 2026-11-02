@@ -64,6 +64,7 @@ from backend.app.security.http_guard import (
     client_key,
     is_direct_loopback,
 )
+from backend.app.security.step_up import STEP_UP_HEADER, StepUpVerifier, requires_step_up
 from backend.app.security.runtime import (
     approval_manager,
     initialize_safety,
@@ -95,7 +96,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.23.0"
+APP_VERSION = "2.24.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -115,6 +116,8 @@ app.add_middleware(
 )
 request_limiter = SlidingWindowLimiter()
 auth_failure_limiter = SlidingWindowLimiter()
+step_up_verifier = StepUpVerifier(settings)
+STEP_UP_FAILURE_LIMIT = Limit(5, 900)
 
 
 initialize_database()
@@ -426,6 +429,9 @@ async def public_config():
     return {
         "authentication_required": bool(settings.access_token),
         "demo_mode": settings.demo_mode,
+        "approval_step_up": {
+            key: step_up_verifier.status()[key] for key in ("enforced", "ready", "header")
+        },
         "model_provider": settings.model_provider,
         "model": model_registry.public_catalog()["default_model"],
         "version": app.version,
@@ -938,11 +944,46 @@ async def tools():
 
 @app.get("/api/approvals")
 async def approvals(state: Optional[str] = None):
-    return {"approvals": approval_manager.list_approvals(state)}
+    records = approval_manager.list_approvals(state)
+    for record in records:
+        record["step_up_required"] = step_up_verifier.enforced and requires_step_up(
+            tool_registry.get(record.get("tool", ""))
+        )
+    return {"approvals": records, "step_up": step_up_verifier.status()}
 
 
 @app.post("/api/approvals/{approval_id}")
-async def decide_approval(approval_id: str, request: ApprovalDecision):
+async def decide_approval(approval_id: str, request: ApprovalDecision, http_request: Request):
+    pending = approval_manager.get(approval_id)
+    if not pending or pending.get("state") != "pending":
+        raise HTTPException(status_code=404, detail="Pending approval not found")
+    needs_step_up = (
+        request.approved
+        and step_up_verifier.enforced
+        and requires_step_up(tool_registry.get(pending["tool"]))
+    )
+    if needs_step_up:
+        problem = step_up_verifier.problem()
+        if problem:
+            raise HTTPException(status_code=403, detail=problem)
+        peer_host = http_request.client.host if http_request.client else None
+        failure_key = "stepup:" + client_key(http_request.headers, peer_host)
+        retry = auth_failure_limiter.retry_after(failure_key, STEP_UP_FAILURE_LIMIT)
+        if retry:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many incorrect approval passphrases; try again later",
+                headers={"Retry-After": str(retry)},
+            )
+        if not step_up_verifier.verify(http_request.headers.get(STEP_UP_HEADER)):
+            auth_failure_limiter.hit(failure_key, STEP_UP_FAILURE_LIMIT)
+            log_event("approval_step_up_failed", tool=pending["tool"], approval_id=approval_id)
+            raise HTTPException(
+                status_code=403,
+                detail="Approval passphrase required for this action",
+                headers={"WWW-Authenticate": STEP_UP_HEADER},
+            )
+        log_event("approval_step_up_verified", tool=pending["tool"], approval_id=approval_id)
     result = approval_manager.resolve(approval_id, request.approved)
     if not result:
         raise HTTPException(status_code=404, detail="Pending approval not found")

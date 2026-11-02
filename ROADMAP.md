@@ -165,3 +165,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - In-memory sliding-window limits apply per client (300/min overall, 30/min for model, media, research, agent, and provider-key calls), and repeated invalid tokens lock the client out with Retry-After.
 - Bearer comparison is byte-safe, list endpoints have bounded limits, and CORS methods and headers are explicit.
 - The container runs as an unprivileged user and trusts the platform proxy's forwarded scheme, so HTTPS-only checks and HSTS work behind Render; Dependabot watches pip, npm, Actions, and Docker.
+
+## V2.24 - Approval step-up (completed)
+
+- Approving runner, messaging, Terraform, or privileged tools requires NEXUS_APPROVAL_PASSPHRASE in the X-NEXUS-Approval header; denials and low-impact writes such as memory stay one-click.
+- Token-protected deployments refuse step-up approvals until a passphrase of 12+ characters that differs from the access token is configured; five wrong attempts pause step-up for 15 minutes.
+- Approval cards prompt for the passphrase without storing it, and the public config exposes only whether step-up is enforced and ready.
+- Approvals are claimed atomically before execution, so concurrent decisions cannot run the same action twice.

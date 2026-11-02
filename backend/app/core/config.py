@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -63,6 +64,7 @@ class Settings(BaseSettings):
     automation_enabled: bool = True
     access_token: str | None = None
     allow_unauthenticated_remote: bool = False
+    approval_passphrase: SecretStr | None = None
     rate_limit_enabled: bool = True
     rate_limit_per_minute: int = 300
     rate_limit_expensive_per_minute: int = 30
