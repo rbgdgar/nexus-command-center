@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field, SecretStr
 
 from backend.app.agents.nexus import NexusAgent
@@ -96,7 +97,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.25.0"
+APP_VERSION = "2.26.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -1593,8 +1594,31 @@ async def notifications():
     return {"notifications": task_scheduler.history(limit=20)}
 
 
+class SinglePageAppFiles(StaticFiles):
+    """Serve index.html for client-side routes such as /memory or /operations.
+
+    Only extension-less paths outside /api/ fall back, so missing assets and
+    unknown API routes still return 404.
+    """
+
+    async def get_response(self, path: str, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as error:
+            route = path.replace("\\", "/")
+            client_route = (
+                error.status_code == 404
+                and route != "api"
+                and not route.startswith("api/")
+                and "." not in route.rsplit("/", 1)[-1]
+            )
+            if not client_route:
+                raise
+            return await super().get_response("index.html", scope)
+
+
 frontend_path = Path(settings.frontend_dist_path)
 assets_path = frontend_path / "assets"
 if settings.serve_frontend and assets_path.is_dir():
     app.mount("/assets", StaticFiles(directory=assets_path), name="frontend-assets")
-    app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend-public")
+    app.mount("/", SinglePageAppFiles(directory=frontend_path, html=True), name="frontend-public")

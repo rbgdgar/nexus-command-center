@@ -4,7 +4,7 @@ Last recorded: 2026-09-02
 
 ## Current release
 
-NEXUS is at V2.25.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next approved deploy:
+NEXUS is at V2.26.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next approved deploy:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
@@ -12,7 +12,7 @@ NEXUS is at V2.25.0 on `main`; the live Render deployment still reflects the lat
 - Verified tokenless walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
 - Verified full V2.21 demo: https://nexus-command-center-demo.onrender.com/
 - Static recruiter walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
-- Implementation baseline: V2.25 streaming chat milestone
+- Implementation baseline: V2.26 frontend architecture and routing milestone
 - Current implementation baseline: `79766ea` (`docs: synchronize v2.21 project documentation`)
 - Latest GitHub validation: passed — [Validate NEXUS run 33331909822](https://github.com/rbgdgar/nexus-command-center/actions/runs/33331909822)
 - Cloud Run deployment workflow: skipped; deployment remains intentionally gated
@@ -53,6 +53,7 @@ NEXUS is at V2.25.0 on `main`; the live Render deployment still reflects the lat
 - V2.23: fail-closed API access without a token, per-client rate limits, failed-login lockout, proxy-aware HTTPS, and a non-root container.
 - V2.24: passphrase step-up for runner, messaging, Terraform, and privileged approvals, with atomic single-execution approval claims.
 - V2.25: server-sent-event chat streaming with live tool status, stop control, and pre-text provider fallback.
+- V2.26: routed, grouped navigation with modular pages, a shared API client, and TanStack Query for the live approvals badge.
 
 ## Live verification evidence
 

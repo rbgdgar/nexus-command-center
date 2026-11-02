@@ -1,107 +1,30 @@
-import { useEffect, useRef, useState } from "react";
 import "./App.css";
+import { useEffect, useRef, useState } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LABEL_BY_PAGE, NAV_GROUPS, PATH_BY_PAGE, pageForPath } from "./navigation.js";
+import { requestJson, streamJsonEvents, streamChat } from "./api/client.js";
+import AccessGate from "./components/AccessGate.jsx";
+import Metric from "./components/Metric.jsx";
+import ChatMessage from "./components/ChatMessage.jsx";
+import MemoryPage from "./pages/MemoryPage.jsx";
+import ProjectsPage from "./pages/ProjectsPage.jsx";
+import ActivityPage from "./pages/ActivityPage.jsx";
+import IntegrationsPage from "./pages/IntegrationsPage.jsx";
+import ProviderConnectionsPage from "./pages/ProviderConnectionsPage.jsx";
+import AgentsPage from "./pages/AgentsPage.jsx";
+import OrchestrationPage from "./pages/OrchestrationPage.jsx";
+import VoiceSettings from "./pages/VoiceSettings.jsx";
+import AutomationsPage from "./pages/AutomationsPage.jsx";
+import MediaPage from "./pages/MediaPage.jsx";
+import IntentRoutingPage from "./pages/IntentRoutingPage.jsx";
+import ContactsPage from "./pages/ContactsPage.jsx";
+import ResearchPage from "./pages/ResearchPage.jsx";
+import OperationsPage from "./pages/OperationsPage.jsx";
+import RunnerPage from "./pages/RunnerPage.jsx";
 
-const API = import.meta.env.VITE_API_URL
-  ?? (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
-
-async function requestJson(path, options) {
-  const headers = new Headers(options?.headers);
-  const accessToken = window.sessionStorage.getItem("nexus_access_token");
-  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  const response = await fetch(`${API}${path}`, { ...options, headers });
-  const text = await response.text();
-  let data = null;
-
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { detail: text };
-    }
-  }
-
-  if (!response.ok) {
-    throw new Error(data?.detail || data?.message || `Request failed (${response.status})`);
-  }
-
-  return data;
-}
-
-async function streamJsonEvents(path, onEvent) {
-  const headers = new Headers({ Accept: "text/event-stream" });
-  const accessToken = window.sessionStorage.getItem("nexus_access_token");
-  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  const response = await fetch(`${API}${path}`, { headers, cache: "no-store" });
-  if (!response.ok || !response.body) {
-    let detail = `Stream failed (${response.status})`;
-    try { detail = (await response.json()).detail || detail; } catch { /* stream error */ }
-    throw new Error(detail);
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-    const frames = buffer.split(/\r?\n\r?\n/);
-    buffer = frames.pop() || "";
-    for (const frame of frames) {
-      const data = frame.split(/\r?\n/).filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
-      if (data) onEvent(JSON.parse(data));
-    }
-    if (done) break;
-  }
-}
-
-async function streamChat(body, { onEvent, signal }) {
-  const headers = new Headers({ "Content-Type": "application/json", Accept: "text/event-stream" });
-  const accessToken = window.sessionStorage.getItem("nexus_access_token");
-  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  const response = await fetch(`${API}/api/chat/stream`, {
-    method: "POST", headers, body: JSON.stringify(body), signal, cache: "no-store",
-  });
-  if (!response.ok || !response.body) {
-    let detail = `Request failed (${response.status})`;
-    try { detail = (await response.json()).detail || detail; } catch { /* non-JSON error */ }
-    if (Array.isArray(detail)) detail = detail.map((item) => item.msg).join("; ");
-    throw new Error(detail);
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-    const frames = buffer.split(/\r?\n\r?\n/);
-    buffer = frames.pop() || "";
-    for (const frame of frames) {
-      const lines = frame.split(/\r?\n/);
-      const event = lines.find((line) => line.startsWith("event: "))?.slice(7);
-      const data = lines.filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
-      if (event && data) onEvent(event, JSON.parse(data));
-    }
-    if (done) break;
-  }
-}
-
-const TOOL_STATE_LABELS = {
-  executed: "done",
-  approval_required: "waiting for approval",
-  blocked: "blocked",
-  error: "failed",
-};
-
-async function requestMedia(path) {
-  const headers = new Headers();
-  const accessToken = window.sessionStorage.getItem("nexus_access_token");
-  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  const response = await fetch(`${API}${path}`, { headers });
-  if (!response.ok) {
-    let detail = `Request failed (${response.status})`;
-    try { detail = (await response.json()).detail || detail; } catch { /* binary response */ }
-    throw new Error(detail);
-  }
-  return URL.createObjectURL(await response.blob());
+function setDocumentTitle(title) {
+  window.document.title = title;
 }
 
 function App() {
@@ -124,7 +47,11 @@ function App() {
     const stored = window.localStorage.getItem("nexus_conversation_sort");
     return ["recent", "created", "title"].includes(stored) ? stored : "recent";
   });
-  const [activePage, setActivePage] = useState("command");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const routedPage = pageForPath(location.pathname);
+  const activePage = routedPage ?? "command";
+  const queryClient = useQueryClient();
   const [memories, setMemories] = useState([]);
   const [projects, setProjects] = useState([]);
   const [indexing, setIndexing] = useState(false);
@@ -167,6 +94,13 @@ function App() {
   const [accessToken, setAccessToken] = useState(
     () => window.sessionStorage.getItem("nexus_access_token") || ""
   );
+  const pendingApprovals = useQuery({
+    queryKey: ["approvals", "pending"],
+    queryFn: () => requestJson("/api/approvals?state=pending"),
+    enabled: authRequired !== null && (!authRequired || Boolean(accessToken)),
+    refetchInterval: 15_000,
+  });
+  const pendingApprovalCount = pendingApprovals.data?.approvals?.length ?? 0;
   const [authError, setAuthError] = useState("");
 
   function showError(context, error) {
@@ -452,10 +386,39 @@ function App() {
     }
   }
 
-  function openPage(page, loader) {
-    setActivePage(page);
-    if (loader) void runPageLoad(`Loading ${page}`, loader);
+  const pageLoaders = {
+    projects: loadProjects,
+    agents: loadAgents,
+    orchestration: loadAgents,
+    contacts: loadContacts,
+    memory: loadMemories,
+    activity: loadSafety,
+    integrations: loadIntegrations,
+    connections: loadProviderConnections,
+    automations: loadAutomations,
+    media: loadMedia,
+    runner: loadRunner,
+    operations: loadOperations,
+  };
+
+  function loadPage(page) {
+    const loader = pageLoaders[page];
+    if (loader) void runPageLoad(`Loading ${LABEL_BY_PAGE[page] || page}`, loader);
   }
+
+  function openPage(page) {
+    if (page === activePage) loadPage(page);
+    else navigate(PATH_BY_PAGE[page]);
+  }
+
+  const visitedPathRef = useRef(location.pathname);
+  useEffect(() => {
+    setDocumentTitle(activePage === "command" ? "NEXUS" : `${LABEL_BY_PAGE[activePage]} · NEXUS`);
+    if (visitedPathRef.current === location.pathname) return;
+    visitedPathRef.current = location.pathname;
+    loadPage(activePage);
+    // loadPage is recreated each render; the route is the only trigger.
+  }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function refreshAll() {
     setInitialLoading(true);
@@ -554,6 +517,7 @@ function App() {
         body: JSON.stringify({ approved }),
       });
       await Promise.all([loadSafety(), loadProjects()]);
+      await queryClient.invalidateQueries({ queryKey: ["approvals"] });
     });
   }
 
@@ -961,6 +925,10 @@ function App() {
     };
   }, []);
 
+  if (routedPage === null) {
+    return <Navigate to="/" replace />;
+  }
+
   if (authRequired && !accessToken) {
     return <AccessGate onSubmit={signIn} error={authError} />;
   }
@@ -1197,72 +1165,30 @@ function App() {
           ))}
         </div>
 
-        <nav>
-          <button
-            className={activePage === "command" ? "active" : ""}
-            onClick={() => openPage("command")}
-          >
-            Command Center
-          </button>
-
-          <button
-            className={activePage === "projects" ? "active" : ""}
-            onClick={() => openPage("projects", loadProjects)}
-          >Projects</button>
-          <button
-            className={activePage === "agents" ? "active" : ""}
-            onClick={() => openPage("agents", loadAgents)}
-          >Agents</button>
-          <button
-            className={activePage === "orchestration" ? "active" : ""}
-            onClick={() => openPage("orchestration", loadAgents)}
-          >Orchestration</button>
-          <button
-            className={activePage === "research" ? "active" : ""}
-            onClick={() => openPage("research")}
-          >Research</button>
-          <button className={activePage === "routing" ? "active" : ""} onClick={() => openPage("routing")}>Intent routing</button>
-          <button
-            className={activePage === "contacts" ? "active" : ""}
-            onClick={() => openPage("contacts", loadContacts)}
-          >Contacts</button>
-          <button onClick={() => openPage("command")}>System</button>
-          <button
-            className={activePage === "memory" ? "active" : ""}
-            onClick={() => openPage("memory", loadMemories)}
-          >Memory</button>
-          <button
-            className={activePage === "activity" ? "active" : ""}
-            onClick={() => openPage("activity", loadSafety)}
-          >Activity / Audit</button>
-          <button
-            className={activePage === "integrations" ? "active" : ""}
-            onClick={() => openPage("integrations", loadIntegrations)}
-          >Integrations</button>
-          <button
-            className={activePage === "connections" ? "active" : ""}
-            onClick={() => openPage("connections", loadProviderConnections)}
-          >Provider Connections</button>
-          <button
-            className={activePage === "voice" ? "active" : ""}
-            onClick={() => openPage("voice")}
-          >Voice Settings</button>
-          <button
-            className={activePage === "automations" ? "active" : ""}
-            onClick={() => openPage("automations", loadAutomations)}
-          >Automations</button>
-          <button
-            className={activePage === "media" ? "active" : ""}
-            onClick={() => openPage("media", loadMedia)}
-          >Media Studio</button>
-          <button
-            className={activePage === "runner" ? "active" : ""}
-            onClick={() => openPage("runner", loadRunner)}
-          >Local Runner</button>
-          <button
-            className={activePage === "operations" ? "active" : ""}
-            onClick={() => openPage("operations", loadOperations)}
-          >Operations</button>
+        <nav aria-label="NEXUS sections">
+          {NAV_GROUPS.map((group) => (
+            <div className="nav-group" key={group.label}>
+              <p className="nav-group-label">{group.label}</p>
+              {group.items.map((item) => (
+                <a
+                  key={item.id}
+                  href={item.path}
+                  className={activePage === item.id ? "nav-link active" : "nav-link"}
+                  aria-current={activePage === item.id ? "page" : undefined}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                    event.preventDefault();
+                    openPage(item.id);
+                  }}
+                >
+                  <span>{item.label}</span>
+                  {item.id === "activity" && pendingApprovalCount > 0 && (
+                    <span className="nav-badge" aria-label={`${pendingApprovalCount} pending approvals`}>{pendingApprovalCount}</span>
+                  )}
+                </a>
+              ))}
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-status">
@@ -1320,7 +1246,7 @@ function App() {
             onRefresh={refreshOrchestration}
             onExecute={executeOrchestration}
             onCancel={cancelOrchestration}
-            onOpenActivity={() => openPage("activity", loadSafety)}
+            onOpenActivity={() => openPage("activity")}
             onError={showError}
           />
         ) : activePage === "research" ? (
@@ -1491,661 +1417,6 @@ function App() {
         )}
       </main>
     </div>
-  );
-}
-
-function AccessGate({ onSubmit, error }) {
-  return (
-    <main className="access-gate">
-      <section>
-        <div className="logo">N</div>
-        <p className="eyebrow">PRIVATE COMMAND CENTER</p>
-        <h1>Access NEXUS</h1>
-        <p className="description">Enter the personal access token stored in your cloud secret.</p>
-        <form onSubmit={onSubmit}>
-          <input name="access_token" type="password" autoComplete="current-password" required autoFocus placeholder="Access token" />
-          <button type="submit">Unlock</button>
-        </form>
-        {error && <p className="access-error" role="alert">{error}</p>}
-      </section>
-    </main>
-  );
-}
-
-function Metric({ title, value }) {
-  return (
-    <div className="metric-card">
-      <span>{title}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-}
-
-function ChatMessage({ item, models, project, onDelete, onPin, onProject, onIntegrate }) {
-  const isUser = item.role === "user";
-  const [integrating, setIntegrating] = useState(false);
-  const [preview, setPreview] = useState(null);
-  const [working, setWorking] = useState(false);
-  const [actionError, setActionError] = useState("");
-  const actions = new Set((item.actions || []).map((action) => action.action));
-  const persisted = Number.isInteger(item.id);
-
-  async function previewIntegration(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const [provider, ...modelParts] = String(form.get("target") || "").split(":");
-    setWorking(true);
-    setActionError("");
-    try {
-      setPreview(await onIntegrate(item, {
-        provider,
-        model: modelParts.join(":"),
-        instruction: form.get("instruction"),
-        confirmed: false,
-      }));
-    } catch (error) {
-      setActionError(error.message);
-    } finally {
-      setWorking(false);
-    }
-  }
-
-  async function confirmIntegration() {
-    setWorking(true);
-    setActionError("");
-    try {
-      await onIntegrate(item, {
-        provider: preview.provider,
-        model: preview.model,
-        instruction: preview.instruction,
-        confirmed: true,
-      });
-      setIntegrating(false);
-      setPreview(null);
-    } catch (error) {
-      setActionError(error.message);
-    } finally {
-      setWorking(false);
-    }
-  }
-
-  return (
-    <div
-      className={
-        isUser
-          ? "chat-message user-message"
-          : "chat-message assistant-message"
-      }
-    >
-      <span className="message-role">
-        {isUser ? "YOU" : "NEXUS"}
-        {!isUser && item.model ? ` • ${item.model}` : ""}
-      </span>
-
-      {item.tools?.length > 0 && (
-        <ul className="tool-activity" aria-label="Tool activity">
-          {item.tools.map((tool, index) => (
-            <li key={`${tool.name}-${index}`} className={`tool-chip tool-${tool.state}`}>
-              {tool.name.replaceAll("_", " ")} · {TOOL_STATE_LABELS[tool.state] || tool.state}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="message-content" aria-live={item.streaming ? "polite" : undefined} aria-busy={item.streaming || undefined}>
-        {item.content || (item.streaming ? <span className="typing-indicator">Thinking</span> : null)}
-        {item.streaming && item.content && <span className="stream-cursor" aria-hidden="true" />}
-      </div>
-      {item.stopped && <p className="hint">Stopped before completion; this partial reply was not saved.</p>}
-      {persisted && <div className="message-actions">
-        <button onClick={() => void onDelete(item)}>Delete</button>
-        <button onClick={() => void onPin(item)} disabled={actions.has("pinned")}>{actions.has("pinned") ? "Pinned" : "Pin"}</button>
-        <button onClick={() => void onProject(item)} disabled={!project || actions.has("project")}>{actions.has("project") ? "Added to Project" : "Add to Project"}</button>
-        <button onClick={() => { setIntegrating((current) => !current); setPreview(null); setActionError(""); }} disabled={!models.length}>Integrate</button>
-      </div>}
-      {integrating && <section className="message-integration">
-        <strong>Integration handoff</strong>
-        <p>Preview the exact provider, model, instruction, and message size before NEXUS sends this content outside the current chat route.</p>
-        {!preview ? <form onSubmit={previewIntegration}>
-          <select name="target" required defaultValue={models[0]?.id || ""}>{models.map((modelItem) => <option key={modelItem.id} value={modelItem.id}>{modelItem.label} · {modelItem.cost_tier}</option>)}</select>
-          <textarea name="instruction" required maxLength="2000" defaultValue="Continue from this message and provide an actionable result." />
-          <button disabled={working}>{working ? "Preparing..." : "Preview integration"}</button>
-        </form> : <div className="integration-preview">
-          <code>{preview.provider} · {preview.model} · {preview.cost_tier}</code>
-          <p>{preview.content_characters} characters will be sent.</p>
-          <p><strong>Instruction:</strong> {preview.instruction}</p>
-          <blockquote>{preview.content_preview}{preview.content_characters > 500 ? "…" : ""}</blockquote>
-          <div><button onClick={() => setPreview(null)} disabled={working}>Back</button><button onClick={() => void confirmIntegration()} disabled={working}>{working ? "Integrating..." : "Confirm integration"}</button></div>
-        </div>}
-        {actionError && <p className="action-error">{actionError}</p>}
-      </section>}
-    </div>
-  );
-}
-
-function MemoryPage({ memories, form, setForm, onSave, onDelete }) {
-  return (
-    <>
-      <header className="header">
-        <div>
-          <p className="eyebrow">LONG-TERM CONTEXT</p>
-          <h2>Memory</h2>
-          <p className="description">Inspect and manage durable NEXUS knowledge.</p>
-        </div>
-      </header>
-      <form className="memory-form" onSubmit={onSave}>
-        <select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>
-          {['fact', 'preference', 'project', 'environment', 'architecture', 'note'].map((item) => <option key={item}>{item}</option>)}
-        </select>
-        <input required placeholder="Key" value={form.key} onChange={(event) => setForm({ ...form, key: event.target.value })} />
-        <input required placeholder="Memory content" value={form.content} onChange={(event) => setForm({ ...form, content: event.target.value })} />
-        <input type="number" min="1" max="10" value={form.importance} onChange={(event) => setForm({ ...form, importance: Number(event.target.value) })} />
-        <button type="submit">Remember</button>
-      </form>
-      <section className="memory-grid">
-        {memories.map((memory) => (
-          <article className="memory-card" key={memory.id}>
-            <div><span>{memory.category}</span><strong>{memory.key}</strong></div>
-            <p>{memory.content}</p>
-            <footer>Importance {memory.importance} · {memory.source}<button onClick={() => onDelete(memory)}>Forget</button></footer>
-          </article>
-        ))}
-        {memories.length === 0 && <p className="description">No long-term memories stored.</p>}
-      </section>
-    </>
-  );
-}
-
-function ProjectsPage({ projects, indexing, onIndex }) {
-  return (
-    <>
-      <header className="header">
-        <div>
-          <p className="eyebrow">LOCAL KNOWLEDGE</p>
-          <h2>Projects</h2>
-          <p className="description">Approved repositories available for local retrieval.</p>
-        </div>
-        <button className="page-action" onClick={onIndex} disabled={indexing}>
-          {indexing ? "Indexing..." : "Re-index"}
-        </button>
-      </header>
-      <section className="project-grid">
-        {projects.map((project) => (
-          <article className="project-card" key={project.id}>
-            <div className="project-title"><strong>{project.name}</strong><span>{project.status}</span></div>
-            <code>{project.root_path}</code>
-            <div className="project-stats"><span>{project.indexed_file_count} indexed files</span><span>{project.last_indexed_at || "Never indexed"}</span></div>
-          </article>
-        ))}
-      </section>
-    </>
-  );
-}
-
-function ApprovalCard({ item, onDecide }) {
-  const [passphrase, setPassphrase] = useState("");
-  const needsPassphrase = Boolean(item.step_up_required);
-  function approve(event) {
-    event.preventDefault();
-    const value = passphrase;
-    setPassphrase("");
-    onDecide(item.id, true, value);
-  }
-  return (
-    <article className="approval-card">
-      <div><span>{item.risk_level}</span><strong>{item.proposed_action}</strong></div>
-      <code>{item.tool} {JSON.stringify(item.arguments)}</code>
-      <form className="approval-actions" onSubmit={approve}>
-        {needsPassphrase && (
-          <label className="approval-passphrase">
-            <span>Approval passphrase</span>
-            <input type="password" autoComplete="off" required value={passphrase} onChange={(event) => setPassphrase(event.target.value)} />
-          </label>
-        )}
-        <button type="button" onClick={() => onDecide(item.id, false)}>Deny</button>
-        <button type="submit" className="approve">Approve</button>
-      </form>
-    </article>
-  );
-}
-
-function ActivityPage({ approvals, audit, onDecide }) {
-  return (
-    <>
-      <header className="header"><div><p className="eyebrow">SAFETY CONTROL</p><h2>Activity & Audit</h2><p className="description">Review paused actions and tool execution history.</p></div></header>
-      <h3 className="section-title">Pending approvals</h3>
-      <section className="approval-grid">
-        {approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} />)}
-        {approvals.length === 0 && <p className="description">No actions are waiting for approval.</p>}
-      </section>
-      <h3 className="section-title">Audit log</h3>
-      <section className="audit-list">
-        {audit.map((item) => <div key={item.id}><span>{item.timestamp}</span><strong>{item.tool}</strong><code>{item.approval_state}</code></div>)}
-      </section>
-    </>
-  );
-}
-
-function IntegrationsPage({ integrations, onRefreshMcp }) {
-  return (
-    <>
-      <header className="header"><div><p className="eyebrow">PROVIDER ADAPTERS</p><h2>Integrations</h2><p className="description">Read-only external context configured through environment variables.</p></div></header>
-      <section className="integration-grid">
-        <article className="integration-card"><strong>GitHub</strong><span>{integrations.github?.configured ? "Configured" : "Not configured"}</span><p>{integrations.github?.repository || "Set NEXUS_GITHUB_REPOSITORY"}</p><code>{integrations.github?.authenticated ? "Authenticated read-only" : "Public read-only"}</code></article>
-        {(integrations.mcp || []).map((server) => <article className="integration-card" key={server.name}><strong>{server.name}</strong><span>{server.status}</span><p>{server.transport} · {server.read_only ? "read-only" : "approval-gated writes"}</p><code>{server.endpoint}</code><p>{server.tool_count} allowed tools discovered{server.last_error ? ` · ${server.last_error}` : ""}</p><button className="page-action" onClick={() => onRefreshMcp(server.name)} disabled={!server.enabled || !server.auth_configured}>Discover tools</button></article>)}
-        {(integrations.mcp || []).length === 0 && <article className="integration-card"><strong>MCP</strong><span>Not configured</span><p>Register servers with NEXUS_MCP_SERVERS.</p></article>}
-      </section>
-    </>
-  );
-}
-
-function ProviderConnectionsPage({ data, onConnect, onDisconnect }) {
-  return (
-    <>
-      <header className="header"><div><p className="eyebrow">MANUAL PROVIDER LINK</p><h2>Provider Connections</h2><p className="description">Paste a provider key, verify it through a real read-only API call, and make it immediately available to NEXUS.</p></div></header>
-      <section className={`connection-notice ${data.persistent_available ? "ready" : "attention"}`}>
-        <strong>{data.persistent_available ? "Encrypted persistence enabled" : "Session-only credential storage"}</strong>
-        <p>{data.persistent_available ? "UI-managed keys are encrypted before database storage." : "Set NEXUS_PROVIDER_SECRET_ENCRYPTION_KEY to retain UI-managed keys across server restarts."}</p>
-        {!data.write_enabled && <p>Set <code>NEXUS_ACCESS_TOKEN</code> before the Connect action is enabled.</p>}
-      </section>
-      <section className="provider-connection-grid">
-        {(data.providers || []).map((provider) => (
-          <article className={`provider-connection-card ${provider.configured ? "connected" : ""}`} key={provider.provider}>
-            <header><div><strong>{provider.label}</strong><span>{provider.capabilities.join(" · ")}</span></div><em>{provider.configured ? `Connected · ${provider.mode}` : "Not connected"}</em></header>
-            <p>{provider.configured ? `Credential ${provider.secret}${provider.verified_at ? ` · verified ${new Date(provider.verified_at).toLocaleString()}` : ""}` : "No provider secret is exposed to the browser."}</p>
-            <code>{provider.base_url || "Custom allow-listed HTTPS endpoint"}</code>
-            <form onSubmit={(event) => void onConnect(event, provider.provider)} autoComplete="off">
-              <input name="api_key" type="password" required minLength="8" maxLength="4096" placeholder={provider.configured ? "Paste replacement key to rotate" : "Paste API / secret key"} autoComplete="new-password" />
-              {provider.models.length > 0 ? <select name="model" defaultValue={provider.model || provider.models[0]}>{provider.models.map((model) => <option key={model} value={model}>{model}</option>)}</select> : provider.provider === "compatible" ? <input name="model" required maxLength="200" placeholder="Model ID" defaultValue={provider.model || ""} /> : null}
-              {provider.custom_endpoint && <input name="base_url" type="url" required placeholder="https://allow-listed.example/v1" defaultValue={provider.base_url || ""} />}
-              <button disabled={!data.write_enabled}>{provider.configured ? "Verify & rotate" : "Verify & connect"}</button>
-            </form>
-            <footer>
-              {provider.setup_url && <a href={provider.setup_url} target="_blank" rel="noreferrer">Get provider key</a>}
-              {provider.disconnectable && <button className="danger-link" onClick={() => void onDisconnect(provider.provider)}>Disconnect</button>}
-            </footer>
-          </article>
-        ))}
-      </section>
-    </>
-  );
-}
-
-function AgentsPage({ status, onRun, onError }) {
-  const [tasks, setTasks] = useState({});
-  const [results, setResults] = useState({});
-  const [running, setRunning] = useState("");
-
-  async function submit(agent) {
-    const message = tasks[agent.slug]?.trim();
-    if (!message) return;
-    setRunning(agent.slug);
-    try {
-      const result = await onRun(agent.slug, message);
-      setResults((current) => ({ ...current, [agent.slug]: result }));
-    } catch (error) {
-      onError(`${agent.name} failed`, error);
-    } finally { setRunning(""); }
-  }
-
-  return (
-    <>
-      <header className="header"><div><p className="eyebrow">NEXUS ORCHESTRATION</p><h2>Specialist Agents</h2><p className="description">Bounded specialists selected by NEXUS for focused tasks.</p></div></header>
-      <section className="agent-grid">
-        {(status.agents || []).map((agent) => <article className="agent-card" key={agent.name}><strong>{agent.name}</strong><span>{agent.status} · {agent.orchestrator} controlled</span><p>{agent.description}</p><div>{agent.capabilities.join(" · ")}</div><textarea value={tasks[agent.slug] || ""} onChange={(event) => setTasks({ ...tasks, [agent.slug]: event.target.value })} placeholder={`Give ${agent.name} a bounded task`} /><button onClick={() => void submit(agent)} disabled={running === agent.slug}>{running === agent.slug ? "Running..." : "Run agent"}</button>{results[agent.slug] && <pre>{results[agent.slug].response}\n\n{results[agent.slug].provider} · {results[agent.slug].model}</pre>}</article>)}
-      </section>
-      <h3 className="section-title">Infrastructure adapters</h3>
-      <section className="infra-grid">
-        {Object.entries(status.infrastructure || {}).map(([name, item]) => <article key={name}><strong>{name}</strong><span className={item.available ? "available" : "unavailable"}>{item.available ? "Available" : "Not installed"}</span><code>{item.mode}</code></article>)}
-      </section>
-    </>
-  );
-}
-
-function OrchestrationPage({ agents, plan, events, models, selectedModel, setSelectedModel, onPreview, onRefresh, onExecute, onCancel, onOpenActivity, onError }) {
-  const [objective, setObjective] = useState("Compare the repository architecture and propose a safe implementation plan with supporting evidence.");
-  const [selected, setSelected] = useState(["research", "developer"]);
-  const [working, setWorking] = useState("");
-  const availableModels = models.filter((model) => model.configured && model.allowed && model.capabilities?.includes("text"));
-
-  function toggle(slug) {
-    setSelected((current) => current.includes(slug) ? current.filter((item) => item !== slug) : current.length < 4 ? [...current, slug] : current);
-  }
-
-  async function preview(event) {
-    event.preventDefault();
-    setWorking("Creating immutable preview...");
-    try { await onPreview(objective, selected); }
-    catch (error) { onError("Unable to create orchestration plan", error); }
-    finally { setWorking(""); }
-  }
-
-  async function refresh() {
-    setWorking("Refreshing approval state...");
-    try { await onRefresh(); }
-    catch (error) { onError("Unable to refresh orchestration plan", error); }
-    finally { setWorking(""); }
-  }
-
-  async function execute() {
-    setWorking("Running bounded specialists...");
-    try { await onExecute(); }
-    catch (error) { onError("Unable to execute orchestration plan", error); }
-    finally { setWorking(""); }
-  }
-
-  async function cancel() {
-    setWorking("Stopping bounded execution...");
-    try { await onCancel(); }
-    catch (error) { onError("Unable to stop orchestration plan", error); }
-    finally { setWorking(""); }
-  }
-
-  const executable = plan && (plan.state === "previewed" || plan.state === "authorized") && plan.risk_level !== "DESTRUCTIVE";
-  return <>
-    <header className="header"><div><p className="eyebrow">BOUNDED MULTI-AGENT CONTROL</p><h2>Orchestration Plans</h2><p className="description">Preview an immutable plan, verify its safety boundary, then explicitly run up to four read-only specialists with no tools or recursive delegation.</p></div></header>
-    <form className="orchestration-form" onSubmit={preview}>
-      <textarea value={objective} maxLength="4000" onChange={(event) => setObjective(event.target.value)} required />
-      <select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)}>{availableModels.map((model) => <option key={model.id} value={model.id}>{model.label} · {model.cost_tier}</option>)}</select>
-      <fieldset><legend>Specialists · choose up to four</legend>{agents.map((agent) => <label key={agent.slug}><input type="checkbox" checked={selected.includes(agent.slug)} onChange={() => toggle(agent.slug)} /> {agent.name}</label>)}</fieldset>
-      <button disabled={Boolean(working)}>{working || "Preview plan"}</button>
-    </form>
-    {plan && <section className="orchestration-plan">
-      <header><div><strong>Plan {plan.id.slice(0, 8)}</strong><span>{plan.state.replaceAll("_", " ")}</span></div><code>{plan.risk_level} · {plan.provider}:{plan.model}</code></header>
-      <p>{plan.objective}</p>
-      <div className="plan-limits"><span>{plan.steps.length} steps</span><span>{plan.limits.max_provider_calls} calls max</span><span>{plan.limits.timeout_seconds}s timeout</span><span>tools blocked</span><span>recursion blocked</span></div>
-      <ol>{plan.steps.map((step) => <li key={step.specialist}><strong>{step.name}</strong><span>{step.risk_level} · analysis only</span><p>{step.instruction}</p></li>)}</ol>
-      {plan.state === "blocked" && <p className="app-status error">Destructive orchestration objectives are blocked by policy.</p>}
-      {plan.state === "approval_pending" && <div className="orchestration-actions"><button onClick={onOpenActivity}>Review approval</button><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh state</button></div>}
-      {executable && <div className="orchestration-actions"><button onClick={() => void execute()} disabled={Boolean(working)}>{working || "Confirm & execute plan"}</button></div>}
-      {["queued", "running", "cancellation_requested"].includes(plan.state) && <div className="orchestration-actions"><span className="live-indicator">{plan.state === "cancellation_requested" ? "Stop requested" : "Live execution connected"}</span><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh snapshot</button>{plan.cancellable && <button className="cancel-execution" onClick={() => void cancel()} disabled={working === "Stopping bounded execution..."}>Stop execution</button>}</div>}
-      <h3>Live event timeline</h3>
-      <div className="orchestration-events">{events.map((event) => <div key={event.id}><time>{new Date(event.timestamp).toLocaleTimeString()}</time><strong>{event.event_type.replaceAll("_", " ")}</strong><span>{event.specialist || event.state}</span><p>{event.detail}</p></div>)}</div>
-      {plan.summary && <p className="orchestration-summary">{plan.summary}</p>}
-      {(plan.results || []).map((result) => <article className="orchestration-result" key={`${result.position}-${result.specialist}`}><header><strong>{result.name}</strong><span>{result.status}</span></header>{result.response && <pre>{result.response}</pre>}{result.error && <code>{result.error}</code>}</article>)}
-    </section>}
-  </>;
-}
-
-function VoiceSettings({ playback, setPlayback }) {
-  return (
-    <>
-      <header className="header"><div><p className="eyebrow">LOCAL-FIRST AUDIO</p><h2>Voice Settings</h2><p className="description">Push-to-talk by default, with an explicitly launched offline wake-word companion.</p></div></header>
-      <section className="voice-settings">
-        <label><input type="checkbox" checked={playback} onChange={(event) => setPlayback(event.target.checked)} /> Speak NEXUS responses using browser speech synthesis</label>
-        <p>Speech-to-text audio is sent only to the local NEXUS backend. Configure <code>NEXUS_VOICE_STT_PROVIDER=faster-whisper</code> for local transcription.</p>
-        <div className="wakeword-card">
-          <div><span className="status-dot ready" /><strong>Optional offline companion</strong></div>
-          <p>The companion listens only after you launch it with <code>--enable</code>. It uses the allow-listed <code>hey_jarvis</code> ONNX model at 16 kHz, retains no microphone frames, uploads no audio, and never runs a command.</p>
-          <code>.venv\Scripts\python.exe scripts\nexus_wakeword.py --enable --open-command-center</code>
-        </div>
-      </section>
-    </>
-  );
-}
-
-function AutomationsPage({ jobs, history, onCreate, onToggle, onRun }) {
-  return (
-    <>
-      <header className="header"><div><p className="eyebrow">CONTROLLED BACKGROUND WORK</p><h2>Automations</h2><p className="description">Persistent allow-listed jobs governed by tool safety policy.</p></div></header>
-      <form className="automation-form" onSubmit={onCreate}>
-        <input name="name" required placeholder="Task name" />
-        <input name="description" placeholder="Description or reminder text" />
-        <select name="job_type" defaultValue="system_health"><option value="system_health">System health</option><option value="project_health">Project health</option><option value="git_status">Git status</option><option value="docker_status">Docker status</option><option value="infrastructure_check">Infrastructure check</option><option value="research">Research</option><option value="reminder">Reminder</option></select>
-        <input name="schedule" required defaultValue="interval:3600" />
-        <input name="agent" defaultValue="NEXUS" />
-        <button type="submit">Schedule</button>
-      </form>
-      <section className="automation-list">
-        {jobs.map((job) => <article key={job.id}><div><strong>{job.name}</strong><span>{job.status}</span></div><p>{job.description}</p><code>{job.job_type} · {job.schedule} · next {job.next_run}</code><footer><button onClick={() => onToggle(job)}>{job.enabled ? "Disable" : "Enable"}</button><button onClick={() => onRun(job)} disabled={!job.enabled}>Run now</button></footer></article>)}
-        {jobs.length === 0 && <p className="description">No automations configured.</p>}
-      </section>
-      <h3 className="section-title">Execution logs</h3>
-      <section className="audit-list">{history.map((item) => <div key={item.id}><span>{item.started_at}</span><strong>{item.job_id}</strong><code>{item.status}</code></div>)}</section>
-    </>
-  );
-}
-
-function MediaPage({ providers, jobs, models, onRefresh, onError }) {
-  const configured = providers.filter((provider) => provider.configured && provider.allowed);
-  const visionModels = models.filter((model) => model.configured && model.allowed && model.capabilities?.includes("vision"));
-  const [working, setWorking] = useState("");
-  const [analysis, setAnalysis] = useState("");
-  const [preview, setPreview] = useState(null);
-
-  useEffect(() => () => {
-    if (preview?.url) URL.revokeObjectURL(preview.url);
-  }, [preview]);
-
-  async function analyzeImage(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const [provider, ...modelParts] = String(form.get("vision_model") || "").split(":");
-    form.delete("vision_model");
-    if (provider) form.set("provider", provider);
-    if (modelParts.length) form.set("model", modelParts.join(":"));
-    setWorking("Understanding image...");
-    try {
-      const result = await requestJson("/api/media/understand", { method: "POST", body: form });
-      setAnalysis(`${result.response}\n\n${result.provider} · ${result.model}`);
-    } catch (error) {
-      onError("Image understanding failed", error);
-    } finally { setWorking(""); }
-  }
-
-  async function generate(event, kind) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const body = Object.fromEntries(form);
-    if (kind === "images") {
-      body.width = Number(body.width);
-      body.height = Number(body.height);
-    } else {
-      body.duration = Number(body.duration);
-    }
-    setWorking(kind === "images" ? "Generating image..." : "Submitting video...");
-    try {
-      const job = await requestJson(`/api/media/${kind}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-      });
-      await onRefresh();
-      if (job.asset_url) await openAsset(job);
-    } catch (error) {
-      onError(`${kind === "images" ? "Image" : "Video"} generation failed`, error);
-    } finally { setWorking(""); }
-  }
-
-  async function openAsset(job) {
-    setWorking("Loading protected media...");
-    try {
-      const url = await requestMedia(job.asset_url);
-      setPreview({ url, kind: job.kind, prompt: job.prompt });
-    } catch (error) {
-      onError("Unable to load media", error);
-    } finally { setWorking(""); }
-  }
-
-  const defaultProvider = configured[0];
-  return (
-    <>
-      <header className="header"><div><p className="eyebrow">MULTIMODAL WORKSPACE</p><h2>Media Studio</h2><p className="description">Understand images with vision models, or create images and asynchronous videos through configured providers.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh jobs</button></header>
-      {working && <p className="media-working">{working}</p>}
-      <section className="media-grid">
-        <form className="media-form" onSubmit={analyzeImage}>
-          <h3>Image to text</h3>
-          <input name="image" type="file" accept="image/png,image/jpeg,image/webp" required />
-          <textarea name="prompt" defaultValue="Describe this image and extract all visible text." />
-          <select name="vision_model" required defaultValue={visionModels[0] ? `${visionModels[0].provider}:${visionModels[0].model}` : ""}>
-            {visionModels.length === 0 && <option value="">No configured vision model</option>}
-            {visionModels.map((model) => <option key={`${model.provider}:${model.model}`} value={`${model.provider}:${model.model}`}>{model.label} · {model.cost_tier}</option>)}
-          </select>
-          <button disabled={!visionModels.length || Boolean(working)}>Understand image</button>
-          {analysis && <pre className="media-analysis">{analysis}</pre>}
-        </form>
-        <form className="media-form" onSubmit={(event) => generate(event, "images")}>
-          <h3>Image generator</h3>
-          <textarea name="prompt" required placeholder="Describe the image to create" />
-          <ProviderFields providers={configured} kind="image" />
-          <div className="media-size"><select name="width" defaultValue="1024"><option>512</option><option>768</option><option>1024</option><option>1280</option><option>1536</option></select><select name="height" defaultValue="1024"><option>512</option><option>768</option><option>1024</option><option>1280</option><option>1536</option></select></div>
-          <button disabled={!defaultProvider || Boolean(working)}>Generate image</button>
-          {!configured.length && <p>Add a Pollinations key for free credits, or explicitly enable a paid provider.</p>}
-        </form>
-        <form className="media-form" onSubmit={(event) => generate(event, "videos")}>
-          <h3>Video generator</h3>
-          <textarea name="prompt" required placeholder="Describe the video to create" />
-          <ProviderFields providers={configured} kind="video" />
-          <div className="media-size"><input name="duration" type="number" min="2" max="20" defaultValue="4" /><select name="aspect_ratio" defaultValue="16:9"><option>16:9</option><option>9:16</option></select></div>
-          <button disabled={!defaultProvider || Boolean(working)}>Queue video</button>
-          <p>Video generation runs in the background; refresh jobs to see completion.</p>
-        </form>
-      </section>
-      {preview && <section className="media-preview"><h3>Protected preview</h3><p>{preview.prompt}</p>{preview.kind === "video" ? <video src={preview.url} controls /> : <img src={preview.url} alt={preview.prompt} />}</section>}
-      <h3 className="section-title">Generation jobs</h3>
-      <section className="media-jobs">
-        {jobs.map((job) => <article key={job.id}><div><strong>{job.kind} · {job.model}</strong><span>{job.status}</span></div><p>{job.prompt}</p>{job.error && <code>{job.error}</code>}{job.asset_url && <button onClick={() => void openAsset(job)}>Open protected asset</button>}</article>)}
-        {!jobs.length && <p className="description">No media has been generated yet.</p>}
-      </section>
-    </>
-  );
-}
-
-function ProviderFields({ providers, kind }) {
-  const options = providers.flatMap((provider) => (kind === "image" ? provider.image_models : provider.video_models).map((model) => ({ provider: provider.provider, model, cost: provider.cost_tier })));
-  const first = options[0];
-  const [selection, setSelection] = useState(first ? `${first.provider}:${first.model}` : "");
-  const [provider, ...modelParts] = selection.split(":");
-  return <><select value={selection} onChange={(event) => setSelection(event.target.value)} disabled={!options.length}>{!options.length && <option value="">No configured provider</option>}{options.map((item) => <option key={`${item.provider}:${item.model}`} value={`${item.provider}:${item.model}`}>{item.provider} · {item.model} · {item.cost}</option>)}</select><input type="hidden" name="provider" value={provider} /><input type="hidden" name="model" value={modelParts.join(":")} /></>;
-}
-
-function IntentRoutingPage({ route, onPreview, onError }) {
-  const [message, setMessage] = useState("Search current news about local AI");
-  async function submit(event) { event.preventDefault(); try { await onPreview(message); } catch (error) { onError("Unable to preview route", error); } }
-  const nodes = route?.nodes || ["message", "intent_classifier", "safety_policy", "destination"];
-  return <><header className="header"><div><p className="eyebrow">EXPLAINABLE, NON-EXECUTING</p><h2>Intent routing</h2><p className="description">Preview how NEXUS will classify a request before any action is taken.</p></div></header><form className="media-form" onSubmit={submit}><textarea value={message} maxLength="2000" onChange={(event) => setMessage(event.target.value)} /><button>Preview route</button></form><section className="media-jobs"><article><div>{nodes.map((node, index) => <span key={node}>{index ? " → " : ""}<strong>{node.replaceAll("_", " ")}</strong></span>)}</div>{route && <><p>{route.detail}</p><code>{route.risk_level} · {route.approval_required ? "approval required" : "automatic read-only"}</code></>}</article></section></>;
-}
-
-function ContactsPage({ data, onRefresh, onError }) {
-  const [selected, setSelected] = useState("");
-  const [preview, setPreview] = useState(null);
-
-  async function addContact(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    try {
-      const values = Object.fromEntries(form);
-      values.consented_at = new Date(values.consented_at).toISOString();
-      if (values.consent_expires_at) values.consent_expires_at = new Date(values.consent_expires_at).toISOString();
-      await requestJson("/api/contacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
-      event.currentTarget.reset(); await onRefresh();
-    } catch (error) { onError("Unable to save contact", error); }
-  }
-  async function compose(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    try {
-      const subject = String(form.get("subject") || "");
-      const body = String(form.get("body") || "");
-      const result = await requestJson(`/api/contacts/${selected}/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subject, body, confirmed: false }) });
-      setPreview({ ...result, draft: { subject, body } });
-    } catch (error) { onError("Unable to prepare email", error); }
-  }
-  async function requestApproval() {
-    if (!preview?.draft || !selected) return;
-    try {
-      await requestJson(`/api/contacts/${selected}/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...preview.draft, confirmed: true }) });
-      setPreview(null); await onRefresh();
-    } catch (error) { onError("Unable to request delivery approval", error); }
-  }
-  async function optOut() {
-    if (!selected || !window.confirm("Opt this contact out? Future sends will be blocked.")) return;
-    try { await requestJson(`/api/contacts/${selected}/opt-out`, { method: "POST" }); setSelected(""); await onRefresh(); } catch (error) { onError("Unable to opt out contact", error); }
-  }
-  return <>
-    <header className="header"><div><p className="eyebrow">CONSENT-BOUND MESSAGING</p><h2>Contacts & Email</h2><p className="description">Only documented opt-in contacts can receive a plain-text email, and every send needs final approval.</p></div></header>
-    {!data.smtp_configured && <p className="app-status error">SMTP is not configured. Add protected NEXUS_SMTP_HOST and NEXUS_SMTP_FROM_ADDRESS settings before approving a delivery.</p>}
-    <section className="media-grid"><form className="media-form" onSubmit={addContact}><h3>Add consented contact</h3><input name="name" required maxLength="100" placeholder="Name" /><input name="email" type="email" required maxLength="254" placeholder="Email" /><input name="consent_source" required maxLength="200" placeholder="Consent source (for example: signed form)" /><input name="consent_subject" required maxLength="300" placeholder="Permitted subject" /><input name="consented_at" type="datetime-local" required /><input name="consent_expires_at" type="datetime-local" /><button>Add opted-in contact</button></form><form className="media-form" onSubmit={(event) => void compose(event)}><h3>Prepare email</h3><select value={selected} required onChange={(event) => { setSelected(event.target.value); setPreview(null); }}><option value="" disabled>Select consented contact</option>{data.contacts.filter((contact) => contact.consent_state === "opted_in").map((contact) => <option key={contact.id} value={contact.id}>{contact.name} · {contact.email}</option>)}</select><input name="subject" required maxLength="160" placeholder="Subject" /><textarea name="body" required maxLength="5000" placeholder="Plain-text message" /><button disabled={!selected}>Preview send</button>{selected && <button type="button" className="danger-link" onClick={() => void optOut()}>Opt out selected contact</button>}</form></section>
-    {preview && <section className="media-jobs"><article><div><strong>Confirmation required</strong><span>{preview.provider}</span></div><p>To {preview.contact.name} · {preview.contact.email}</p><p>{preview.subject} · {preview.body_characters} characters</p><code>Consent: {preview.consent.source} · {preview.consent.subject}</code><button onClick={() => void requestApproval()}>Request final approval</button></article></section>}
-    <h3 className="section-title">Delivery history</h3><section className="media-jobs">{data.messages.map((message) => <article key={message.id}><div><strong>{message.subject}</strong><span>{message.state}</span></div><code>{message.created_at} · {message.body_characters} characters</code></article>)}{!data.messages.length && <p className="description">No delivery attempts.</p>}</section>
-  </>;
-}
-
-function ResearchPage({ result, onSearch, onError }) {
-  const [query, setQuery] = useState("");
-  const [working, setWorking] = useState("");
-
-  async function submit(event, kind) {
-    event.preventDefault();
-    if (query.trim().length < 2) return;
-    setWorking(kind);
-    try { await onSearch(kind, query.trim()); } catch (error) { onError("Research request failed", error); } finally { setWorking(""); }
-  }
-
-  return <>
-    <header className="header"><div><p className="eyebrow">READ-ONLY EXTERNAL RESEARCH</p><h2>Structured Search & News</h2><p className="description">Public-provider summaries only. NEXUS never follows result links, submits credentials, or stores your query.</p></div></header>
-    <section className="media-grid"><form className="media-form" onSubmit={(event) => void submit(event, "search")}><h3>Web search</h3><input value={query} onChange={(event) => setQuery(event.target.value)} minLength="2" maxLength="200" required placeholder="Research query" /><button disabled={Boolean(working)}>{working === "search" ? "Searching..." : "Search"}</button></form><form className="media-form" onSubmit={(event) => void submit(event, "news")}><h3>News search</h3><input value={query} onChange={(event) => setQuery(event.target.value)} minLength="2" maxLength="200" required placeholder="Research query" /><button disabled={Boolean(working)}>{working === "news" ? "Loading..." : "Get news"}</button></form></section>
-    {result && <section className="media-jobs"><h3 className="section-title">{result.provider} · {result.query}</h3>{result.results.length ? result.results.map((item) => <article key={item.url}><div><strong>{item.title}</strong><span>{item.source}</span></div><p>{item.snippet || item.summary}</p>{item.published_at && <code>{item.published_at}</code>}<a href={item.url} target="_blank" rel="noreferrer">Open source</a></article>) : <p className="description">No structured results returned.</p>}</section>}
-  </>;
-}
-
-function OperationsPage({ data, onRefresh }) {
-  const readyCount = (data.services || []).filter((item) => item.state === "ready").length;
-  return (
-    <>
-      <header className="header operations-header">
-        <div><p className="eyebrow">REAL-WORLD READINESS</p><h2>Operations Matrix</h2><p className="description">Every service reports whether it is ready, blocked by policy, or needs setup.</p></div>
-        <div className={`runtime ${data.state === "operational" ? "matrix-ready" : "matrix-attention"}`}><span className={`status-dot ${data.state === "operational" ? "online" : "warning"}`} />{String(data.state || "attention").toUpperCase()}</div>
-      </header>
-      <section className="ops-summary"><strong>{readyCount}</strong><span>services ready</span><code>{data.approval_policy}</code><button className="page-action" onClick={() => void onRefresh()}>Run readiness scan</button></section>
-      <section className="operations-grid">
-        {(data.services || []).map((service) => <article key={service.name} className={`operation-card ${service.state}`}><div><span className="service-glyph" /><strong>{service.name.replaceAll("-", " ")}</strong><em>{service.state.replaceAll("_", " ")}</em></div><p>{service.detail}</p>{service.setup_url && service.state !== "ready" && <a href={service.setup_url} target="_blank" rel="noreferrer">Open provider setup</a>}</article>)}
-      </section>
-      <h3 className="section-title">Model matrix</h3>
-      <section className="model-matrix">
-        {(data.models || []).map((model) => <article key={model.id}><div><strong>{model.label}</strong><span className={model.state}>{model.state.replaceAll("_", " ")}</span></div><p>{model.provider} · {model.cost_tier} · {model.capabilities.join(" / ")}</p><small>{model.notes}</small>{model.setup_url && model.state !== "ready" && <a href={model.setup_url} target="_blank" rel="noreferrer">Configure</a>}</article>)}
-      </section>
-    </>
-  );
-}
-
-function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }) {
-  const [selectedTool, setSelectedTool] = useState("");
-  return (
-    <>
-      <header className="header"><div><p className="eyebrow">OUTBOUND-ONLY MACHINE BRIDGE</p><h2>Local Runner</h2><p className="description">Run allow-listed jobs on your approved local root without exposing an inbound port.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh</button></header>
-      <section className="runner-grid">
-        <form className="media-form" onSubmit={onPair}>
-          <h3>Pair a machine</h3>
-          <input name="name" required placeholder="Development laptop" />
-          <button>Generate one-time credentials</button>
-          <p>The runner token is shown once. Store it locally, never in Git.</p>
-        </form>
-        <form className="media-form" onSubmit={onCreateJob}>
-          <h3>Queue a job</h3>
-          <select name="node_id" required defaultValue=""><option value="" disabled>Select runner</option>{data.nodes.map((node) => <option value={node.id} key={node.id}>{node.name}</option>)}</select>
-          <select name="tool" required value={selectedTool} onChange={(event) => setSelectedTool(event.target.value)}><option value="" disabled>Select tool</option>{data.tools.map((tool) => <option value={tool.name} key={tool.name}>{tool.name} · {tool.risk_level}</option>)}</select>
-          {selectedTool === "speak_text" ? <div className="runner-speech-fields">
-            <textarea name="speech_text" required maxLength="2000" placeholder="Text for the local machine to speak" />
-            <label>Rate <input name="speech_rate" type="number" min="120" max="220" defaultValue="170" /></label>
-            <label>Volume <input name="speech_volume" type="number" min="0" max="1" step="0.1" defaultValue="1" /></label>
-            <label>Voice index <input name="voice_index" type="number" min="0" max="20" placeholder="System default" /></label>
-          </div> : selectedTool === "media_control" ? <div className="runner-speech-fields">
-            <label>Fixed media action <select name="media_action" defaultValue="play_pause"><option value="play_pause">Play / pause</option><option value="next_track">Next track</option><option value="previous_track">Previous track</option><option value="stop">Stop</option><option value="volume_mute">Mute / unmute</option><option value="volume_down">Volume down</option><option value="volume_up">Volume up</option></select></label>
-            <label>Repeat <input name="media_repeat" type="number" min="1" max="10" defaultValue="1" /></label>
-          </div> : selectedTool === "launch_app" ? <div className="runner-speech-fields">
-            <label>Allowlisted application ID <input name="app_id" required pattern="[a-z0-9][a-z0-9_-]{0,49}" placeholder="notepad" /></label>
-            <p>The ID must already exist in the paired machine's local allowlist. Paths and arguments cannot be submitted here.</p>
-          </div> : selectedTool === "capture_screenshot" ? <div className="runner-speech-fields">
-            <p>Capture is approval-gated. The image is sent outbound over the runner's authenticated HTTPS connection and stored only as a protected media asset.</p>
-          </div> : <textarea name="arguments" defaultValue="{}" aria-label="JSON arguments" />}
-          <button disabled={!data.nodes.length}>Queue job</button>
-          <p>Local speech, media controls, and safe writes appear in Activity for approval. Destructive tools do not exist in the runner.</p>
-        </form>
-      </section>
-      {pairing && <section className="runner-secret"><h3>Copy these values now</h3><p>This token cannot be shown again.</p><code>NEXUS_RUNNER_ID={pairing.node.id}</code><code>NEXUS_RUNNER_TOKEN={pairing.runner_token}</code><code>NEXUS_URL={window.location.origin}</code></section>}
-      <h3 className="section-title">Paired machines</h3>
-      <section className="media-jobs">{data.nodes.map((node) => <article key={node.id}><div><strong>{node.name}</strong><span>{node.active ? "paired" : "disabled"}</span></div><p>{node.capabilities.join(" · ")}</p><code>Last seen: {node.last_seen_at || "Never"}</code>{node.active && <button onClick={() => onDisable(node)}>Disable runner</button>}</article>)}{!data.nodes.length && <p className="description">No local runner paired.</p>}</section>
-      <h3 className="section-title">Runner jobs</h3>
-      <section className="media-jobs">{data.jobs.map((job) => <article key={job.id}><div><strong>{job.tool}</strong><span>{job.state}</span></div><p>{JSON.stringify(job.arguments)}</p>{job.result && <pre className="media-analysis">{JSON.stringify(job.result, null, 2)}</pre>}</article>)}{!data.jobs.length && <p className="description">No runner jobs queued.</p>}</section>
-    </>
   );
 }
 

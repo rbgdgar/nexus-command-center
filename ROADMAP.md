@@ -179,3 +179,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Gemini and OpenAI-compatible providers stream natively; other providers emit their complete reply as one delta, and fallback switches providers only before any text has been sent.
 - The chat shows text as it arrives, tool chips (done, waiting for approval, blocked, failed), and a Stop button; stopping or failing cancels generation, persists nothing, and removes an empty new conversation.
 - Chat messages are bounded to 20,000 characters on both chat endpoints.
+
+## V2.26 - Frontend architecture and routing (completed)
+
+- The 2,150-line App.jsx is split into an API client, shared components, and one module per page, with code moved without behaviour changes.
+- Every page has a real URL (for example /memory and /operations) with working back/forward, per-page titles, and aria-current; the backend serves the app shell for client routes while assets and /api paths still return 404.
+- Navigation is grouped into Chat, Workspace, Agents, and System, and the Activity link shows a pending-approval badge refreshed through TanStack Query every 15 seconds.
+- The PWA shell cache version is bumped so installed clients pick up the new shell.
