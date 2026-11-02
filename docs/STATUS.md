@@ -58,7 +58,7 @@ NEXUS is at V2.31.0 on `main`; the live Render deployment still reflects the lat
 - V2.28: synced OpenRouter catalog with free and frontier models, prices, and a hard monthly paid-model budget.
 - V2.29: OmniRoute and FreeLLMAPI gateway providers with synced model lists.
 - V2.30: optional OpenAI-compatible AirLLM sidecar for large local models on a GPU machine.
-- V2.31: ChatGPT/Claude-style chat-first interface with markdown replies and a searchable model picker.
+- V2.31: chat-first interface with markdown replies and a searchable model picker.
 
 ## Live verification evidence
 

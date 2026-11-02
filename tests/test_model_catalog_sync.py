@@ -16,7 +16,7 @@ from backend.app.models.spend import BudgetExceededError, MeteredChatModel, Spen
 
 
 OPENROUTER_PAYLOAD = {"data": [
-    {"id": "anthropic/claude-test", "name": "Claude Test",
+    {"id": "openai/frontier-test", "name": "Frontier Test",
      "pricing": {"prompt": "0.000003", "completion": "0.000015"}, "context_length": 200000,
      "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
      "supported_parameters": ["tools", "temperature"]},
@@ -35,11 +35,11 @@ OPENROUTER_PAYLOAD = {"data": [
 class CatalogParsingTests(unittest.TestCase):
     def test_openrouter_parsing_prices_capabilities_and_filters(self):
         models = {item.model: item for item in parse_openrouter_models(OPENROUTER_PAYLOAD)}
-        self.assertEqual(set(models), {"anthropic/claude-test", "meta-llama/llama-test:free"})
-        claude = models["anthropic/claude-test"]
-        self.assertAlmostEqual(claude.prompt_price, 3.0)
-        self.assertAlmostEqual(claude.completion_price, 15.0)
-        self.assertTrue(claude.frontier and claude.vision and claude.tools and not claude.free)
+        self.assertEqual(set(models), {"openai/frontier-test", "meta-llama/llama-test:free"})
+        frontier = models["openai/frontier-test"]
+        self.assertAlmostEqual(frontier.prompt_price, 3.0)
+        self.assertAlmostEqual(frontier.completion_price, 15.0)
+        self.assertTrue(frontier.frontier and frontier.vision and frontier.tools and not frontier.free)
         llama = models["meta-llama/llama-test:free"]
         self.assertTrue(llama.free)
         self.assertFalse(llama.tools or llama.frontier)
@@ -87,11 +87,11 @@ class DiscoveryAndRegistryTests(unittest.TestCase):
         gated = self.registry()
         catalog = {item["id"]: item for item in gated.public_catalog()["models"]}
         self.assertEqual(catalog["openrouter:meta-llama/llama-test:free"]["state"], "ready")
-        self.assertEqual(catalog["openrouter:anthropic/claude-test"]["state"], "blocked")
+        self.assertEqual(catalog["openrouter:openai/frontier-test"]["state"], "blocked")
         with self.assertRaises(ValueError):
-            gated.routed("openrouter", "anthropic/claude-test")
+            gated.routed("openrouter", "openai/frontier-test")
         allowed = self.registry(allow_paid_models=True)
-        client = allowed.routed("openrouter", "anthropic/claude-test")
+        client = allowed.routed("openrouter", "openai/frontier-test")
         self.assertIsInstance(client, MeteredChatModel)
         self.assertEqual(client.client.extra_payload, {"usage": {"include": True}})
         self.assertIsInstance(allowed.routed("openrouter", "meta-llama/llama-test:free"), OpenAICompatibleModel)
@@ -99,7 +99,7 @@ class DiscoveryAndRegistryTests(unittest.TestCase):
 
 class FakeClient:
     provider_name = "openrouter"
-    model = "anthropic/claude-test"
+    model = "openai/frontier-test"
 
     def __init__(self, usage):
         self.last_usage = usage

@@ -37,7 +37,7 @@ class GatewayTests(unittest.TestCase):
         self.assertFalse({"omniroute", "freellm"} & providers)
 
     def test_synced_gateway_models_are_ready_and_routable(self):
-        self.sync("omniroute", ["claude-sonnet-x", "gpt-x"])
+        self.sync("omniroute", ["gateway-model-a", "gpt-x"])
         registry = ModelRegistry(self.settings(
             omniroute_base_url="http://localhost:20128/v1", omniroute_api_key="local-key",
         ), self.discovery)
@@ -47,7 +47,7 @@ class GatewayTests(unittest.TestCase):
         self.assertIsInstance(client, OpenAICompatibleModel)
         self.assertEqual(client.base_url, "http://localhost:20128/v1")
         self.assertEqual(client.api_key, "local-key")
-        self.assertEqual(registry.routed("omniroute").model, "claude-sonnet-x")
+        self.assertEqual(registry.routed("omniroute").model, "gateway-model-a")
 
     def test_default_model_works_before_first_sync(self):
         registry = ModelRegistry(self.settings(
