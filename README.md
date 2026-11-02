@@ -5,8 +5,11 @@ SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. It includes persi
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
-The current implementation baseline is V2.21.0, including selectable conversations
-and bulk archive, restore, delete, and purge controls.
+The current implementation baseline is V2.31.0: a chat-first interface with
+streaming markdown replies, a searchable model picker backed by the synced
+OpenRouter catalog (free and frontier models under a hard monthly spend cap),
+self-hosted OmniRoute, FreeLLMAPI, and AirLLM gateways, and hardened
+authentication, approvals, and file access.
 
 The V2.2 Operations Matrix reports which providers and services are ready,
 policy-blocked, or awaiting configuration instead of presenting every catalog
@@ -71,6 +74,16 @@ stores it in protected Media Studio storage rather than exposing a filesystem pa
 | V2.19 | Conversation organization | Search, rename, pin, archive, and restore controls |
 | V2.20 | Conversation recovery | Recently deleted recovery, purge confirmation, and sorting |
 | V2.21 | Bulk conversation management | Sidebar selection and batch archive, restore, delete, and purge |
+| V2.22 | Secret-safe file tools | One shared policy keeps secrets, VCS metadata, logs, and databases out of file tools, indexing, and the runner, with credential redaction |
+| V2.23 | Authentication hardening | Fail-closed API without a token, per-client rate limits, failed-login lockout, proxy-aware HTTPS, non-root container |
+| V2.24 | Approval step-up | Passphrase required to approve runner, messaging, Terraform, and privileged actions; single-execution approvals |
+| V2.25 | Streaming chat | Server-sent-event replies with live tool status and a stop control |
+| V2.26 | Routed frontend | Modular pages with real URLs, grouped navigation, and a live approvals badge |
+| V2.27 | Command palette and approvals inbox | Ctrl/Cmd+K palette, approvals drawer, in-app dialogs, undo, and accessibility improvements |
+| V2.28 | OpenRouter catalog sync | Synced free and frontier models with prices and a hard monthly paid-model budget |
+| V2.29 | Self-hosted gateways | OmniRoute and FreeLLMAPI providers with synced model lists |
+| V2.30 | AirLLM sidecar | Optional OpenAI-compatible AirLLM server for large models on a GPU machine |
+| V2.31 | Chat-first interface | Centered conversation, markdown replies, searchable model picker, and a collapsible workspace menu |
 
 ## Live deployment and demo status
 
@@ -168,10 +181,26 @@ Never commit the API key. Cloud deployments must load it from a managed secret.
 NEXUS exposes a capability and cost-aware catalog at `/api/models`. The online
 free-first default is Gemini 3.7 Flash. Optional OpenRouter (`openrouter/free`) and
 Groq free-plan routes can be enabled by adding their API keys as cloud secrets.
-Ollama remains the no-API-cost local option. Current OpenAI models are listed but
-cannot run unless `NEXUS_ALLOW_PAID_MODELS=true` is explicitly configured.
-Provider setup, cost policy, and current source references are documented in
-[`docs/MODELS.md`](docs/MODELS.md).
+Ollama remains the no-API-cost local option. Provider setup, cost policy, and
+current source references are documented in [`docs/MODELS.md`](docs/MODELS.md).
+
+### More models: OpenRouter catalog, gateways, and AirLLM
+
+| Source | What it adds | How to enable |
+| --- | --- | --- |
+| OpenRouter catalog | Every OpenRouter text model, synced at startup (`POST /api/models/sync` to refresh), with context length and per-million-token prices | `NEXUS_OPENROUTER_API_KEY`; free models work immediately |
+| Frontier models | Paid frontier models from the major labs through OpenRouter, shown with their prices | Also set `NEXUS_ALLOW_PAID_MODELS=true` |
+| OmniRoute | Self-hosted gateway in front of many providers; its `/v1/models` list is synced | `NEXUS_OMNIROUTE_BASE_URL=http://localhost:20128/v1` |
+| FreeLLMAPI | Self-hosted pool of provider free tiers behind one endpoint | `NEXUS_FREELLM_BASE_URL=http://localhost:3001/v1` |
+| AirLLM | Large open models on a modest NVIDIA or Apple Silicon GPU through `scripts/nexus_airllm_server.py` | `NEXUS_AIRLLM_BASE_URL=http://localhost:8765/v1` |
+
+Paid calls are metered per request from the provider-reported cost (or token usage
+times catalog price) and refused once the month's total reaches
+`NEXUS_PAID_MONTHLY_BUDGET_USD` (default `5`). Check usage at `GET /api/usage/spend`.
+Gateway URLs must be HTTPS or loopback HTTP, gateway models are treated as free
+unless `NEXUS_<GATEWAY>_COST_TIER=paid`, and provider keys for a gateway are stored
+in the gateway, not in NEXUS. AirLLM is slow by design and is not useful on CPU-only
+or integrated-GPU machines; install `requirements-airllm.txt` only on the GPU host.
 
 The authenticated **Provider Connections** page can verify and link credentials
 without restarting NEXUS. Set `NEXUS_ACCESS_TOKEN` before enabling UI writes. For
@@ -206,6 +235,21 @@ discovered tools available to NEXUS and its bounded specialist runs. The public
 OpenAI documentation MCP is configured by default. The official GitHub remote
 MCP can be enabled with a fine-grained token stored in `NEXUS_GITHUB_TOKEN`.
 Configuration and safety rules are documented in [`docs/MCP.md`](docs/MCP.md).
+
+## Interface
+
+The home page is a chat-first workspace: a centered conversation with streaming
+replies, a welcome screen with suggested prompts, and an auto-growing composer
+with voice input and a stop button. Replies render markdown, including tables and
+code blocks with copy buttons; raw HTML from model output is never rendered. The
+model picker at the top searches every configured model, grouped into ready,
+frontier, free, gateway, and local models, and explains why any model is
+unavailable. Tool pages live in the collapsible **Workspace & tools** menu and
+each has its own URL.
+
+Press `Ctrl+K` (`Cmd+K` on macOS) for the command palette to jump to pages,
+recent conversations, or actions. The **Approvals** button opens an inbox showing
+every pending tool call with its exact arguments.
 
 ## Installable client and local runner
 
@@ -270,9 +314,11 @@ are alerts rather than hard spending caps.
 
 The root `render.yaml` creates a Free Docker web service. Connect this GitHub
 repository as a Render Blueprint without adding a payment method, then enter
-`NEXUS_DATABASE_URL` and `NEXUS_GEMINI_API_KEY` when prompted. Render generates
+`NEXUS_DATABASE_URL`, `NEXUS_GEMINI_API_KEY`, and `NEXUS_APPROVAL_PASSPHRASE`
+(12+ characters, different from the access token) when prompted. Render generates
 the access token. Copy that generated value from the service environment to log
-in to NEXUS.
+in to NEXUS. Without the approval passphrase, runner, messaging, and Terraform
+approvals are refused.
 
 Without a payment method, Render suspends free services instead of charging when
 included usage is exhausted. Free services sleep after inactivity and can take
@@ -282,6 +328,15 @@ always-on production host.
 ## Safety model
 
 Read-only tools can run automatically. Writes and privileged actions require an
-approval record, while destructive tools are blocked. Project indexing is
-restricted to approved roots, and infrastructure commands use allow-listed
-argument arrays without a shell.
+approval record, while destructive tools are blocked. Runner, messaging,
+Terraform, and privileged approvals additionally require the approval passphrase,
+and each approval executes at most once. Project indexing is restricted to
+approved roots, and infrastructure commands use allow-listed argument arrays
+without a shell.
+
+File tools, project indexing, and the local runner share one exclusion policy:
+`.env` files, VCS metadata, dependencies, build output, logs, databases, and key
+material are never listed or read, even through symlinks, and well-known
+credential formats are redacted before file content reaches a model. Paid model
+use is capped by the monthly budget, and chat input is limited to 20,000
+characters.
