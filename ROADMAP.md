@@ -218,3 +218,8 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Assistant replies render markdown (tables, lists, links, and code blocks with copy buttons) without raw HTML, loaded on demand to keep the initial bundle small.
 - A searchable model picker groups ready, frontier, free, gateway, and local models with prices, context length, and the reason any model is unavailable.
 - Tool pages move into a collapsible Workspace menu, and system metrics move to the Operations page, which lists core models and counts synced ones.
+
+## V2.32 - Runtime and test reliability (completed)
+
+- Background services start and stop through a FastAPI lifespan handler instead of the deprecated startup and shutdown events.
+- The test suite runs against a temporary database and media folder created before the backend loads, so local data/nexus.db and any configured PostgreSQL database are never modified by tests.

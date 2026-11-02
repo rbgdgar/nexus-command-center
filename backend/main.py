@@ -1,4 +1,5 @@
 import base64
+from contextlib import asynccontextmanager
 import asyncio
 import json
 import re
@@ -104,7 +105,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.31.0"
+APP_VERSION = "2.32.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -1599,8 +1600,7 @@ async def transcribe_voice(audio: UploadFile):
     return {"transcript": transcript}
 
 
-@app.on_event("startup")
-async def start_automation_scheduler():
+async def start_background_services():
     if settings.model_catalog_sync:
         asyncio.get_running_loop().run_in_executor(None, sync_model_catalogs)
     for server in mcp_adapter.status():
@@ -1613,10 +1613,21 @@ async def start_automation_scheduler():
         await task_scheduler.start()
 
 
-@app.on_event("shutdown")
-async def stop_automation_scheduler():
+async def stop_background_services():
     await orchestration_service.shutdown()
     await task_scheduler.stop()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await start_background_services()
+    try:
+        yield
+    finally:
+        await stop_background_services()
+
+
+app.router.lifespan_context = lifespan
 
 
 @app.get("/api/automations")
