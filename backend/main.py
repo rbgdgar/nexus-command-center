@@ -72,8 +72,13 @@ from backend.app.security.runtime import (
     tool_registry,
 )
 from backend.app.core.config import get_settings
-from backend.app.models.catalog import ModelRegistry
-from backend.app.models.discovery import ModelDiscovery, parse_openai_models, parse_openrouter_models
+from backend.app.models.catalog import GATEWAYS, ModelRegistry, gateway_setting
+from backend.app.models.discovery import (
+    ModelDiscovery,
+    is_allowed_model_endpoint,
+    parse_openai_models,
+    parse_openrouter_models,
+)
 from backend.app.models.spend import SpendLedger, current_month
 from backend.app.media.service import MediaService
 from backend.app.integrations.github import GitHubProvider
@@ -99,7 +104,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.28.0"
+APP_VERSION = "2.29.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -275,12 +280,24 @@ def catalog_sources() -> list[dict]:
     headers = {}
     if settings.openrouter_api_key:
         headers["Authorization"] = f"Bearer {settings.openrouter_api_key}"
-    return [{
+    sources = [{
         "provider": "openrouter",
         "url": f"{settings.openrouter_base_url.rstrip('/')}/models",
         "parser": parse_openrouter_models,
         "headers": headers,
     }]
+    for gateway in GATEWAYS:
+        base_url = gateway_setting(settings, gateway, "base_url")
+        if not base_url or not is_allowed_model_endpoint(base_url):
+            continue
+        api_key = gateway_setting(settings, gateway, "api_key")
+        sources.append({
+            "provider": gateway,
+            "url": f"{base_url.rstrip('/')}/models",
+            "parser": parse_openai_models,
+            "headers": {"Authorization": f"Bearer {api_key}"} if api_key else {},
+        })
+    return sources
 
 
 def sync_model_catalogs() -> list[dict]:

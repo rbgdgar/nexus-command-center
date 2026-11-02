@@ -76,3 +76,27 @@ records OpenRouter's reported cost (or token usage times catalog price) per call
 refuses further paid calls once the month's total reaches the cap. Check spend with
 `GET /api/usage/spend`.
 
+## Self-hosted gateways: OmniRoute and FreeLLMAPI (V2.29)
+
+Both run on your machine and expose one OpenAI-compatible endpoint in front of many
+providers. NEXUS connects to them like any other model and syncs their `/v1/models`
+list into the picker (startup, or `POST /api/models/sync`).
+
+| Gateway | Project | Default endpoint | NEXUS settings |
+| --- | --- | --- | --- |
+| OmniRoute | https://github.com/diegosouzapw/OmniRoute | `http://localhost:20128/v1` | `NEXUS_OMNIROUTE_BASE_URL`, `NEXUS_OMNIROUTE_API_KEY` |
+| FreeLLMAPI | https://github.com/tashfeenahmed/freellmapi | `http://localhost:3001/v1` | `NEXUS_FREELLM_BASE_URL`, `NEXUS_FREELLM_API_KEY` |
+
+1. Install and start the gateway by following its README, and add your provider keys
+   in the gateway itself (NEXUS never sees them).
+2. Set its base URL (and gateway API key, if it issues one) in `.env`, restart NEXUS,
+   and pick a model from the synced list. `*_DEFAULT_MODEL` makes a model usable
+   before the first sync.
+
+Safety notes: gateway URLs must be HTTPS or loopback HTTP, the same rule as every
+other model endpoint. Gateway models are treated as free by default; set
+`NEXUS_<GATEWAY>_COST_TIER=paid` if the gateway routes to billed providers so the
+paid-model gate applies (gateway billing is not metered by NEXUS's spend cap). Every
+prompt you send passes through the gateway and its upstream providers, so review each
+provider's data and free-tier terms before routing private material.
+

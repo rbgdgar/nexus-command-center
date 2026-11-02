@@ -199,3 +199,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - NEXUS syncs OpenRouter's public model list at startup or on demand, caches it in the database, and lists every text model with context length and per-million-token prices; unknown or variable pricing is excluded.
 - Free models are usable immediately with an OpenRouter key; paid and frontier models stay behind NEXUS_ALLOW_PAID_MODELS.
 - Every paid call is metered from provider-reported cost or token usage, recorded per month, and refused once NEXUS_PAID_MONTHLY_BUDGET_USD is reached; GET /api/usage/spend reports the month's spend.
+
+## V2.29 - OmniRoute and FreeLLMAPI gateways (completed)
+
+- OmniRoute and FreeLLMAPI connect as OpenAI-compatible providers through NEXUS_OMNIROUTE_* and NEXUS_FREELLM_* settings, and their /v1/models lists are synced into the picker.
+- Gateway endpoints follow the existing HTTPS-or-loopback rule for both chat and catalog sync; a configured default model works before the first sync.
+- Gateways default to the free cost tier and can be marked paid so the paid-model gate applies.

@@ -28,6 +28,15 @@ class Settings(BaseSettings):
     compatible_base_url: str | None = None
     compatible_label: str = "Compatible API"
     compatible_cost_tier: str = "unknown"
+    # Self-hosted OpenAI-compatible gateways (HTTPS, or loopback HTTP only).
+    omniroute_base_url: str | None = None  # e.g. http://localhost:20128/v1
+    omniroute_api_key: str | None = None
+    omniroute_default_model: str | None = None
+    omniroute_cost_tier: str = "free"
+    freellm_base_url: str | None = None  # e.g. http://localhost:3001/v1
+    freellm_api_key: str | None = None
+    freellm_default_model: str | None = None
+    freellm_cost_tier: str = "free"
     provider_secret_encryption_key: str | None = None
     provider_allowed_hosts: str = ""
     model_fallback_enabled: bool = True

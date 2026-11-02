@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import httpx
+from urllib.parse import urlsplit
 
 from backend.app.core.logging import log_event
 from backend.app.database import database_connection
@@ -35,6 +36,14 @@ class DiscoveredModel:
 
     def as_dict(self) -> dict:
         return self.__dict__.copy()
+
+
+def is_allowed_model_endpoint(url: str) -> bool:
+    """Same rule as model clients: HTTPS anywhere, plain HTTP only on loopback."""
+    parsed = urlsplit(url)
+    if parsed.scheme == "https" and parsed.hostname:
+        return True
+    return parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "::1", "localhost"}
 
 
 def _per_million(value) -> float | None:

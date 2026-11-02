@@ -13,6 +13,18 @@ from backend.app.models.router import FallbackChatModel
 from backend.app.models.spend import MeteredChatModel
 
 
+# Self-hosted OpenAI-compatible gateways whose model lists NEXUS syncs.
+GATEWAYS = {
+    "omniroute": ("OmniRoute", "https://github.com/diegosouzapw/OmniRoute"),
+    "freellm": ("FreeLLMAPI", "https://github.com/tashfeenahmed/freellmapi"),
+}
+VALID_COST_TIERS = {"local", "free", "free_tier", "paid", "unknown"}
+
+
+def gateway_setting(settings, gateway: str, field: str):
+    return getattr(settings, f"{gateway}_{field}", None)
+
+
 @dataclass(frozen=True)
 class ModelProfile:
     provider: str
@@ -128,9 +140,32 @@ class ModelRegistry:
                 True,
                 cost_tier not in {"paid", "unknown"} or paid_allowed,
             ))
+        profiles.extend(self._gateway_profiles(paid_allowed))
         llama_ready = self._llama_cpp_ready()
         llama_name = self.settings.llama_cpp_model_path.name if self.settings.llama_cpp_model_path else "configured.gguf"
         profiles.append(ModelProfile("llama_cpp", llama_name, f"llama.cpp {llama_name}", "local", ("text",), llama_ready, True, "https://github.com/ggml-org/llama.cpp", "Direct local GGUF inference; tools and vision are disabled"))
+        return profiles
+
+    def _gateway_profiles(self, paid_allowed: bool) -> list[ModelProfile]:
+        profiles: list[ModelProfile] = []
+        for gateway, (label, setup_url) in GATEWAYS.items():
+            base_url = gateway_setting(self.settings, gateway, "base_url")
+            if not base_url:
+                continue
+            cost_tier = str(gateway_setting(self.settings, gateway, "cost_tier") or "unknown").strip().lower()
+            if cost_tier not in VALID_COST_TIERS:
+                cost_tier = "unknown"
+            allowed = cost_tier not in {"paid", "unknown"} or paid_allowed
+            names = [item.model for item in (self.discovery.models(gateway) if self.discovery else [])]
+            default = gateway_setting(self.settings, gateway, "default_model")
+            if default and default not in names:
+                names.insert(0, default)
+            for name in names:
+                profiles.append(ModelProfile(
+                    gateway, name, f"{name} via {label}", cost_tier, ("text", "tools"),
+                    True, allowed, setup_url, f"Routed by your {label} gateway",
+                    synced=name != default,
+                ))
         return profiles
 
     def _llama_cpp_ready(self) -> bool:
@@ -248,6 +283,14 @@ class ModelRegistry:
                 self.settings.compatible_api_key,
                 {},
             ),
+            **{
+                gateway: (
+                    gateway_setting(self.settings, gateway, "base_url") or "",
+                    gateway_setting(self.settings, gateway, "api_key"),
+                    {},
+                )
+                for gateway in GATEWAYS
+            },
         }
         base_url, api_key, headers = configurations[profile.provider]
         client = OpenAICompatibleModel(
@@ -272,6 +315,12 @@ class ModelRegistry:
             "compatible": self.settings.compatible_model_name or "",
             "llama_cpp": self.settings.llama_cpp_model_path.name if self.settings.llama_cpp_model_path else "configured.gguf",
         }
+        for gateway in GATEWAYS:
+            synced = self.discovery.models(gateway) if self.discovery else []
+            defaults[gateway] = (
+                gateway_setting(self.settings, gateway, "default_model")
+                or (synced[0].model if synced else "")
+            )
         if provider not in defaults:
             raise ValueError(f"Unsupported model provider: {provider}")
         return defaults[provider]
