@@ -152,3 +152,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Select conversations directly from the sidebar and apply batch archive, restore, delete, or purge actions.
 - Surface visible-selection counts and bulk controls so sidebar cleanup feels more deliberate and faster.
 - Add clearer selected-state feedback to the sidebar conversation list while keeping the main workspace unchanged.
+
+## V2.22 - Secret-safe file tools (completed)
+
+- Backend file tools resolve below the configured NEXUS_PROJECT_ROOT and reject secrets, VCS metadata, dependencies, generated output, logs, databases, and key material, including through symlinks.
+- Listing and search hide excluded entries; reads are capped at 2 MB and redact well-known credential formats before content reaches a model.
+- Project indexing and the outbound runner use the same policy; a parity test keeps the runner's standalone copy identical.

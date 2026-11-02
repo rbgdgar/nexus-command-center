@@ -13,17 +13,13 @@ import httpx
 
 from backend.app.memory.store import PROJECT_ROOT
 from backend.app.database import database_connection
+from backend.app.security.sensitive_paths import is_sensitive_relative_path
 
 
 SUPPORTED_SUFFIXES = {
     ".py", ".js", ".jsx", ".ts", ".tsx", ".json", ".yaml", ".yml",
     ".md", ".txt", ".toml",
 }
-EXCLUDED_DIRS = {
-    ".git", ".venv", "venv", "node_modules", "dist", "build", "coverage",
-    "__pycache__", ".pytest_cache", ".vite", "data", "logs",
-}
-EXCLUDED_NAMES = {".env", ".env.local", ".env.production", ".env.development"}
 
 
 class EmbeddingProvider(ABC):
@@ -98,10 +94,7 @@ class ProjectKnowledgeStore:
     @staticmethod
     def _is_allowed(root: Path, path: Path) -> bool:
         relative = path.relative_to(root)
-        if any(part in EXCLUDED_DIRS for part in relative.parts[:-1]):
-            return False
-        name = path.name.lower()
-        if name in EXCLUDED_NAMES or name.startswith(".env."):
+        if is_sensitive_relative_path(relative):
             return False
         if path.suffix.lower() not in SUPPORTED_SUFFIXES:
             return False

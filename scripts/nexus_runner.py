@@ -18,10 +18,35 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
-EXCLUDED_PARTS = {
-    ".git", ".venv", "node_modules", "dist", "__pycache__", "logs", "data",
-}
-SECRET_NAMES = {".env", ".env.deployment", "credentials", "credentials.json"}
+# Standalone copy of backend/app/security/sensitive_paths.py (the runner ships
+# without the backend package). tests/test_safety.py enforces parity.
+EXCLUDED_PARTS = frozenset({
+    ".git", ".hg", ".svn", ".venv", "venv", "node_modules", "dist", "build",
+    "coverage", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    ".vite", ".terraform", ".aws", ".azure", ".kube", ".ssh", ".gnupg",
+    "data", "logs",
+})
+SECRET_NAMES = frozenset({
+    ".env", "credentials", "credentials.json", ".npmrc", ".pypirc", ".netrc",
+    ".git-credentials", "kubeconfig", "id_rsa", "id_dsa", "id_ecdsa",
+    "id_ed25519", "terraform.tfstate", "terraform.tfstate.backup",
+})
+SECRET_SUFFIXES = frozenset({
+    ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".tfstate",
+    ".db", ".sqlite", ".sqlite3", ".log",
+})
+ALLOWED_ENV_TEMPLATES = frozenset({".env.example", ".env.sample", ".env.template"})
+
+
+def _sensitive_name(name):
+    lowered = name.lower()
+    if lowered in ALLOWED_ENV_TEMPLATES:
+        return False
+    if lowered in SECRET_NAMES or lowered.startswith(".env."):
+        return True
+    if lowered.startswith(("secrets.", "id_rsa", "id_ed25519")):
+        return True
+    return Path(lowered).suffix in SECRET_SUFFIXES
 
 
 class LocalRunner:
@@ -253,8 +278,13 @@ class LocalRunner:
 
     @staticmethod
     def _excluded(relative):
-        parts = set(relative.parts)
-        return bool(parts & EXCLUDED_PARTS) or relative.name.lower() in SECRET_NAMES
+        parts = [part.lower() for part in relative.parts]
+        if not parts:
+            return False
+        return (
+            any(part in EXCLUDED_PARTS for part in parts)
+            or _sensitive_name(parts[-1])
+        )
 
     def _request(self, method, path, payload=None):
         data = json.dumps(payload).encode() if payload is not None else None
