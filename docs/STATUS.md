@@ -4,7 +4,7 @@ Last recorded: 2026-09-02
 
 ## Current release
 
-NEXUS is at V2.29.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next approved deploy:
+NEXUS is at V2.30.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next approved deploy:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
@@ -12,7 +12,7 @@ NEXUS is at V2.29.0 on `main`; the live Render deployment still reflects the lat
 - Verified tokenless walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
 - Verified full V2.21 demo: https://nexus-command-center-demo.onrender.com/
 - Static recruiter walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
-- Implementation baseline: V2.29 omniroute and freellmapi gateways milestone
+- Implementation baseline: V2.30 airllm sidecar milestone
 - Current implementation baseline: `79766ea` (`docs: synchronize v2.21 project documentation`)
 - Latest GitHub validation: passed — [Validate NEXUS run 33331909822](https://github.com/rbgdgar/nexus-command-center/actions/runs/33331909822)
 - Cloud Run deployment workflow: skipped; deployment remains intentionally gated
@@ -57,6 +57,7 @@ NEXUS is at V2.29.0 on `main`; the live Render deployment still reflects the lat
 - V2.27: Ctrl+K command palette, an approvals inbox drawer, in-app dialogs with undo toasts, and keyboard accessibility.
 - V2.28: synced OpenRouter catalog with free and frontier models, prices, and a hard monthly paid-model budget.
 - V2.29: OmniRoute and FreeLLMAPI gateway providers with synced model lists.
+- V2.30: optional OpenAI-compatible AirLLM sidecar for large local models on a GPU machine.
 
 ## Live verification evidence
 

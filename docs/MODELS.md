@@ -100,3 +100,25 @@ paid-model gate applies (gateway billing is not metered by NEXUS's spend cap). E
 prompt you send passes through the gateway and its upstream providers, so review each
 provider's data and free-tier terms before routing private material.
 
+## AirLLM sidecar (V2.30)
+
+[AirLLM](https://github.com/lyogavin/airllm) runs very large open models on small GPUs
+by loading one layer at a time. It is a Python library, so NEXUS ships a small
+OpenAI-compatible sidecar, `scripts/nexus_airllm_server.py`, that you run on a machine
+with an NVIDIA (CUDA) or Apple Silicon GPU. It is slow by design (it streams weights
+from disk for every token) and is not useful on CPU-only or integrated-GPU machines.
+
+On the GPU machine:
+
+```powershell
+pip install -r requirements-airllm.txt   # choose the torch build for your CUDA version
+python scripts/nexus_airllm_server.py --model <huggingface-model-id> --compression 4bit
+```
+
+Then set `NEXUS_AIRLLM_BASE_URL=http://localhost:8765/v1` for NEXUS on the same machine.
+The sidecar listens on 127.0.0.1 by default and refuses other addresses unless
+`NEXUS_AIRLLM_TOKEN` is set; NEXUS still requires HTTPS for non-loopback model URLs,
+so expose a remote sidecar only through an HTTPS reverse proxy or tunnel and set
+`NEXUS_AIRLLM_API_KEY` to the same token. AirLLM models run without tools, generate
+one request at a time, cap replies at 1,024 new tokens, and do not log prompts.
+

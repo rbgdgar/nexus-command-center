@@ -14,10 +14,13 @@ from backend.app.models.spend import MeteredChatModel
 
 
 # Self-hosted OpenAI-compatible gateways whose model lists NEXUS syncs.
+# name: (label, setup URL, supports tool calling)
 GATEWAYS = {
-    "omniroute": ("OmniRoute", "https://github.com/diegosouzapw/OmniRoute"),
-    "freellm": ("FreeLLMAPI", "https://github.com/tashfeenahmed/freellmapi"),
+    "omniroute": ("OmniRoute", "https://github.com/diegosouzapw/OmniRoute", True),
+    "freellm": ("FreeLLMAPI", "https://github.com/tashfeenahmed/freellmapi", True),
+    "airllm": ("AirLLM", "https://github.com/lyogavin/airllm", False),
 }
+TOOLLESS_PROVIDERS = {"llama_cpp"} | {name for name, entry in GATEWAYS.items() if not entry[2]}
 VALID_COST_TIERS = {"local", "free", "free_tier", "paid", "unknown"}
 
 
@@ -148,7 +151,7 @@ class ModelRegistry:
 
     def _gateway_profiles(self, paid_allowed: bool) -> list[ModelProfile]:
         profiles: list[ModelProfile] = []
-        for gateway, (label, setup_url) in GATEWAYS.items():
+        for gateway, (label, setup_url, supports_tools) in GATEWAYS.items():
             base_url = gateway_setting(self.settings, gateway, "base_url")
             if not base_url:
                 continue
@@ -162,7 +165,8 @@ class ModelRegistry:
                 names.insert(0, default)
             for name in names:
                 profiles.append(ModelProfile(
-                    gateway, name, f"{name} via {label}", cost_tier, ("text", "tools"),
+                    gateway, name, f"{name} via {label}", cost_tier,
+                    ("text", "tools") if supports_tools else ("text",),
                     True, allowed, setup_url, f"Routed by your {label} gateway",
                     synced=name != default,
                 ))

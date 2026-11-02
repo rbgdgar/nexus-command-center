@@ -1,5 +1,6 @@
 from typing import Awaitable, Callable
 
+from backend.app.models.catalog import TOOLLESS_PROVIDERS
 from backend.app.models.provider import stream_model_chat
 from backend.app.tools.system_tools import (
     get_system_info,
@@ -239,7 +240,7 @@ class NexusAgent:
         max_iterations = 8
 
         for _ in range(max_iterations):
-            tools = [] if self.provider_name == "llama_cpp" else self.tools
+            tools = [] if self.provider_name in TOOLLESS_PROVIDERS else self.tools
             try:
                 if on_event is None:
                     response = await self.client.chat(messages, tools)

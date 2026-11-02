@@ -205,3 +205,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - OmniRoute and FreeLLMAPI connect as OpenAI-compatible providers through NEXUS_OMNIROUTE_* and NEXUS_FREELLM_* settings, and their /v1/models lists are synced into the picker.
 - Gateway endpoints follow the existing HTTPS-or-loopback rule for both chat and catalog sync; a configured default model works before the first sync.
 - Gateways default to the free cost tier and can be marked paid so the paid-model gate applies.
+
+## V2.30 - AirLLM sidecar (completed)
+
+- scripts/nexus_airllm_server.py serves one AirLLM model through GET /v1/models and POST /v1/chat/completions, with heavy GPU dependencies isolated in requirements-airllm.txt.
+- The sidecar binds to loopback by default, requires a bearer token for any other address, bounds request size and new tokens, serializes generation, and does not log prompts.
+- NEXUS connects through NEXUS_AIRLLM_* settings as a tool-less local gateway whose model list is synced like other gateways.

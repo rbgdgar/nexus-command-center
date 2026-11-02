@@ -1,0 +1,4 @@
+# Install only on the GPU machine that runs scripts/nexus_airllm_server.py.
+# Pick the torch build that matches your CUDA version: https://pytorch.org/get-started/locally/
+airllm>=2.11
+torch>=2.3

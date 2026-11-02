@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     freellm_api_key: str | None = None
     freellm_default_model: str | None = None
     freellm_cost_tier: str = "free"
+    airllm_base_url: str | None = None  # e.g. http://localhost:8765/v1 (scripts/nexus_airllm_server.py)
+    airllm_api_key: str | None = None
+    airllm_default_model: str | None = None
+    airllm_cost_tier: str = "local"
     provider_secret_encryption_key: str | None = None
     provider_allowed_hosts: str = ""
     model_fallback_enabled: bool = True
