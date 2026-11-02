@@ -2522,3 +2522,116 @@ nav button.active {
   .chat-thread .user-message .message-content { max-width: 92%; }
   .chat-welcome h2 { font-size: 24px; }
 }
+
+/* ---- V2.34 guest experience and navigation polish ----------------------- */
+
+.menu-button {
+  display: none;
+}
+
+.select-toggle {
+  align-self: flex-start;
+  margin: 2px 0 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8b919b;
+  font-size: 11px;
+}
+
+.select-toggle:hover,
+.select-toggle.active {
+  background: #1a1c1f;
+  color: #e6e8eb;
+}
+
+.conversation-date-label {
+  margin: 12px 8px 4px;
+  color: #6b7079;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.public-notice {
+  max-width: 560px;
+  margin: 0;
+  color: #7d838d;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.public-notice a {
+  color: #aab0b9;
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .app {
+    display: block;
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    width: min(84vw, 340px);
+    max-width: none;
+    height: 100dvh;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 180ms ease;
+  }
+
+  .sidebar.open {
+    transform: none;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
+  }
+
+  .sidebar nav {
+    flex-direction: column;
+    overflow-x: visible;
+  }
+
+  .sidebar .nav-group {
+    flex-direction: column;
+  }
+
+  .sidebar .nav-group-label {
+    display: block;
+  }
+
+  .sidebar .conversation-list {
+    max-height: none;
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(0, 0, 0, 0.5);
+  }
+
+  .menu-button {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #e6e8eb;
+    font-size: 18px;
+  }
+
+  .main {
+    height: auto;
+    min-height: 100dvh;
+  }
+}

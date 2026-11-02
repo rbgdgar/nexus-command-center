@@ -9,7 +9,14 @@ const SUGGESTIONS = [
   { title: "Explain a concept", prompt: "Explain retrieval-augmented generation simply, with a small example." },
 ];
 
-function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, recording, onRecord, onStopRecording, onCancelRecording, centered }) {
+const PUBLIC_SUGGESTIONS = [
+  { title: "Write something", prompt: "Write a friendly, concise email asking my team to move Friday's meeting to Monday." },
+  { title: "Learn a topic", prompt: "Explain how large language models work, step by step, for a beginner." },
+  { title: "Write code", prompt: "Write a Python function that removes duplicates from a list while keeping order, with a short explanation." },
+  { title: "Plan something", prompt: "Help me plan a productive 3-day weekend trip on a small budget. Ask me where I am first." },
+];
+
+function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, recording, onRecord, onStopRecording, onCancelRecording, centered, publicMode, usage, maxChars }) {
   const textareaRef = useRef(null);
 
   useEffect(() => {
@@ -55,7 +62,11 @@ function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, rec
         </div>
       </div>
       {recording && <button type="button" className="cancel-recording" onClick={onCancelRecording}>Cancel recording</button>}
-      <p className="composer-hint">Enter to send · Shift+Enter for a new line · NEXUS can make mistakes; approvals guard every write.</p>
+      <p className="composer-hint">
+        {publicMode
+          ? <>Enter to send · {usage ? `${Math.max(0, usage.messages_limit - usage.messages_used)} of ${usage.messages_limit} messages left today` : "Free public chat"} · NEXUS can make mistakes{maxChars && message.length > maxChars * 0.8 ? ` · ${message.length}/${maxChars} characters` : ""}</>
+          : "Enter to send · Shift+Enter for a new line · NEXUS can make mistakes; approvals guard every write."}
+      </p>
     </div>
   );
 }
@@ -65,6 +76,7 @@ function ChatPage({
   message, setMessage, onSend, onStop, onKeyDown, loading,
   recording, onRecord, onStopRecording, onCancelRecording,
   onDelete, onPin, onProject, onIntegrate,
+  publicMode = false, usage = null, limits = null, onOpenSidebar,
 }) {
   const endRef = useRef(null);
   const readyModels = models.filter((item) => item.configured && item.allowed);
@@ -77,11 +89,13 @@ function ChatPage({
   const composerProps = {
     message, setMessage, onSend, onStop, onKeyDown, loading,
     recording, onRecord, onStopRecording, onCancelRecording,
+    publicMode, usage, maxChars: limits?.max_message_chars,
   };
 
   return (
     <section className="chat-page">
       <header className="chat-topbar">
+        <button type="button" className="menu-button" onClick={onOpenSidebar} aria-label="Open conversations">☰</button>
         <ModelPicker models={models} value={selectedModel} onChange={setSelectedModel} />
       </header>
 
@@ -89,8 +103,15 @@ function ChatPage({
         <div className="chat-welcome">
           <h2>What can I help with?</h2>
           <Composer {...composerProps} centered />
+          {publicMode && (
+            <p className="public-notice">
+              Free public chat · no sign-up · please don't share passwords or personal data ·
+              chats are deleted after {limits?.retention_days ?? 30} days without activity ·{" "}
+              <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a>
+            </p>
+          )}
           <div className="suggestions">
-            {SUGGESTIONS.map((item) => (
+            {(publicMode ? PUBLIC_SUGGESTIONS : SUGGESTIONS).map((item) => (
               <button key={item.title} type="button" onClick={() => onSend(item.prompt)}>
                 <strong>{item.title}</strong>
                 <span>{item.prompt}</span>
@@ -111,6 +132,7 @@ function ChatPage({
                 onPin={onPin}
                 onProject={onProject}
                 onIntegrate={onIntegrate}
+                publicMode={publicMode}
               />
             ))}
             <div ref={endRef} />

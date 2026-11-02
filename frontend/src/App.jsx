@@ -6,7 +6,7 @@ import { LABEL_BY_PAGE, NAV_GROUPS, PATH_BY_PAGE, pageForPath } from "./navigati
 import { useFeedback } from "./feedback.js";
 import ApprovalsDrawer from "./components/ApprovalsDrawer.jsx";
 import CommandPalette from "./components/CommandPalette.jsx";
-import { requestJson, streamJsonEvents, streamChat } from "./api/client.js";
+import { ensureGuestSession, requestJson, streamJsonEvents, streamChat } from "./api/client.js";
 import AccessGate from "./components/AccessGate.jsx";
 import ChatPage from "./pages/ChatPage.jsx";
 import MemoryPage from "./pages/MemoryPage.jsx";
@@ -24,6 +24,19 @@ import ContactsPage from "./pages/ContactsPage.jsx";
 import ResearchPage from "./pages/ResearchPage.jsx";
 import OperationsPage from "./pages/OperationsPage.jsx";
 import RunnerPage from "./pages/RunnerPage.jsx";
+
+function dateGroup(conversation) {
+  if (conversation.pinned) return "Pinned";
+  const updated = new Date(conversation.updated_at);
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const days = Math.floor((startOfToday - updated) / 86_400_000) + 1;
+  if (updated >= startOfToday) return "Today";
+  if (days <= 1) return "Yesterday";
+  if (days <= 7) return "Previous 7 days";
+  if (days <= 30) return "Previous 30 days";
+  return "Older";
+}
 
 function setDocumentTitle(title) {
   window.document.title = title;
@@ -58,6 +71,12 @@ function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(() => pageForPath(window.location.pathname) !== "command");
+  const [publicMode, setPublicMode] = useState(false);
+  const publicModeRef = useRef(false);
+  const [publicLimits, setPublicLimits] = useState(null);
+  const [usage, setUsage] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
   const [memories, setMemories] = useState([]);
   const [projects, setProjects] = useState([]);
   const [indexing, setIndexing] = useState(false);
@@ -103,7 +122,7 @@ function App() {
   const pendingApprovals = useQuery({
     queryKey: ["approvals", "pending"],
     queryFn: () => requestJson("/api/approvals?state=pending"),
-    enabled: authRequired !== null && (!authRequired || Boolean(accessToken)),
+    enabled: authRequired !== null && !publicMode && (!authRequired || Boolean(accessToken)),
     refetchInterval: 15_000,
   });
   const pendingApprovalCount = pendingApprovals.data?.approvals?.length ?? 0;
@@ -133,6 +152,7 @@ function App() {
   async function loadConversation(id) {
     await runPageLoad("Loading conversation", async () => {
       const data = await requestJson(`/api/conversations/${id}`);
+      setSidebarOpen(false);
       setConversationId(id);
       setMessages(data.messages || []);
     });
@@ -437,7 +457,33 @@ function App() {
     // loadPage is recreated each render; the route is the only trigger.
   }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  async function loadUsage() {
+    setUsage(await requestJson("/api/public/usage"));
+  }
+
+  async function refreshPublic() {
+    setInitialLoading(true);
+    setAppError("");
+    try {
+      await ensureGuestSession();
+      try {
+        await loadConversations();
+      } catch {
+        await ensureGuestSession({ renew: true });
+        await loadConversations();
+      }
+      await Promise.allSettled([loadModels(), loadUsage()]);
+      setBackendOnline(true);
+    } catch (error) {
+      setBackendOnline(false);
+      showError("Unable to start the public chat", error);
+    } finally {
+      setInitialLoading(false);
+    }
+  }
+
   async function refreshAll() {
+    if (publicMode) return refreshPublic();
     setInitialLoading(true);
     setAppError("");
     const results = await Promise.allSettled([
@@ -456,6 +502,14 @@ function App() {
   async function bootstrap() {
     try {
       const config = await requestJson("/api/config");
+      if (config.public_mode) {
+        publicModeRef.current = true;
+        setPublicMode(true);
+        setPublicLimits(config.public_limits);
+        setAuthRequired(false);
+        await refreshPublic();
+        return;
+      }
       setAuthRequired(config.authentication_required);
       if (config.authentication_required && !window.sessionStorage.getItem("nexus_access_token")) {
         setInitialLoading(false);
@@ -581,6 +635,7 @@ function App() {
   }
 
   function newConversation() {
+    setSidebarOpen(false);
     clearConversationSelection();
     setConversationId(null);
     setMessages([]);
@@ -782,6 +837,7 @@ function App() {
       });
       if (!finished) throw new Error("The response stream ended early");
       await loadConversations();
+      if (publicModeRef.current) void loadUsage().catch(() => {});
     } catch (error) {
       if (error.name === "AbortError") {
         updateStream((item) => ({
@@ -907,8 +963,9 @@ function App() {
   useEffect(() => {
     const initialRefresh = window.setTimeout(() => void bootstrap(), 0);
 
+    // Operator health polling; the public service has no /api/system endpoint.
     const interval = setInterval(
-      () => void loadSystem().catch(() => {}),
+      () => { if (!publicModeRef.current) void loadSystem().catch(() => {}); },
       5000
     );
 
@@ -916,7 +973,7 @@ function App() {
       window.clearTimeout(initialRefresh);
       clearInterval(interval);
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- run once on mount
 
   const normalizedConversationSearch = conversationSearch.trim().toLowerCase();
   const visibleConversations = conversations
@@ -973,7 +1030,7 @@ function App() {
     );
   }
 
-  if (routedPage === null) {
+  if (routedPage === null || (publicMode && routedPage !== "command")) {
     return <Navigate to="/" replace />;
   }
 
@@ -984,8 +1041,9 @@ function App() {
   return (
     <div className="app">
       <a className="skip-link" href="#main-content">Skip to content</a>
+      {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
       <aside
-        className={sidebarCompact ? "sidebar sidebar-compact" : "sidebar"}
+        className={`${sidebarCompact ? "sidebar sidebar-compact" : "sidebar"}${sidebarOpen ? " open" : ""}`}
         style={{ "--sidebar-width": `${sidebarWidth}px` }}
       >
         <div className="brand">
@@ -993,7 +1051,7 @@ function App() {
 
           <div>
             <h1>NEXUS</h1>
-            <span>PERSONAL AI OS</span>
+            <span>{publicMode ? "FREE AI CHAT" : "PERSONAL AI OS"}</span>
           </div>
         </div>
 
@@ -1064,7 +1122,15 @@ function App() {
             ))}
           </div>
 
-          <div className="conversation-toolbar">
+          <button
+            className={selectMode ? "select-toggle active" : "select-toggle"}
+            onClick={() => { setSelectMode((current) => !current); clearConversationSelection(); }}
+            aria-pressed={selectMode}
+          >
+            {selectMode ? "Done selecting" : "Select chats"}
+          </button>
+
+          {selectMode && <div className="conversation-toolbar">
             <span>
               {selectedVisibleConversations.length > 0
                 ? `${selectedVisibleConversations.length} selected`
@@ -1124,7 +1190,7 @@ function App() {
                 </>
               )}
             </div>
-          </div>
+          </div>}
 
           {visibleConversations.length === 0 && (
             <p className="empty-sidebar">
@@ -1136,9 +1202,13 @@ function App() {
             </p>
           )}
 
-          {visibleConversations.map((conversation) => (
+          {visibleConversations.map((conversation, index) => (
+            <div key={conversation.id} className="conversation-group">
+            {conversationSort === "recent" && conversationView === "active"
+              && dateGroup(conversation) !== (index > 0 ? dateGroup(visibleConversations[index - 1]) : null) && (
+              <p className="conversation-date-label">{dateGroup(conversation)}</p>
+            )}
             <div
-              key={conversation.id}
               className={
                 conversation.id === conversationId
                   ? selectedConversationIds.has(conversation.id)
@@ -1149,13 +1219,13 @@ function App() {
                     : "conversation-row"
               }
             >
-              <input
+              {selectMode && <input
                 className="conversation-select"
                 type="checkbox"
                 checked={selectedConversationIds.has(conversation.id)}
                 onChange={() => toggleConversationSelection(conversation.id)}
                 aria-label={`Select conversation ${conversation.title}`}
-              />
+              />}
 
               <button
                 className="conversation-item"
@@ -1211,12 +1281,13 @@ function App() {
                 )}
               </div>
             </div>
+            </div>
           ))}
         </div>
 
         <nav aria-label="NEXUS sections">
-          {NAV_GROUPS.slice(0, 1).flatMap((group) => group.items).map((item) => renderNavLink(item))}
-          <details
+          {!publicMode && NAV_GROUPS.slice(0, 1).flatMap((group) => group.items).map((item) => renderNavLink(item))}
+          {!publicMode && <details
             className="workspace-menu"
             open={workspaceOpen}
             onToggle={(event) => setWorkspaceOpen(event.currentTarget.open)}
@@ -1233,7 +1304,7 @@ function App() {
                 {group.items.map((item) => renderNavLink(item))}
               </div>
             ))}
-          </details>
+          </details>}
         </nav>
 
         <div className="sidebar-status">
@@ -1254,25 +1325,28 @@ function App() {
 
       <main className="main" id="main-content" tabIndex={-1}>
         <div className="workspace-toolbar">
+          {activePage !== "command" && (
+            <button className="toolbar-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation">☰</button>
+          )}
           <button className="toolbar-button" onClick={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K">
             <span>Search & commands</span><kbd>Ctrl K</kbd>
           </button>
-          <button
+          {!publicMode && <button
             className={pendingApprovalCount ? "toolbar-button attention" : "toolbar-button"}
             onClick={() => setApprovalsOpen(true)}
             aria-label={`Approvals, ${pendingApprovalCount} pending`}
           >
             <span>Approvals</span>
             {pendingApprovalCount > 0 && <span className="nav-badge">{pendingApprovalCount}</span>}
-          </button>
+          </button>}
         </div>
         <CommandPalette
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}
           commands={[
             { id: "new-chat", group: "Action", label: "New chat", run: () => { newConversation(); openPage("command"); } },
-            { id: "approvals", group: "Action", label: "Review pending approvals", hint: pendingApprovalCount ? `${pendingApprovalCount} pending` : "", run: () => setApprovalsOpen(true) },
-            ...NAV_GROUPS.flatMap((group) => group.items.map((item) => ({
+            ...(publicMode ? [] : [{ id: "approvals", group: "Action", label: "Review pending approvals", hint: pendingApprovalCount ? `${pendingApprovalCount} pending` : "", run: () => setApprovalsOpen(true) }]),
+            ...(publicMode ? [] : NAV_GROUPS).flatMap((group) => group.items.map((item) => ({
               id: `page-${item.id}`, group: group.label, label: item.label, run: () => openPage(item.id),
             }))),
             ...conversations.filter((item) => !item.deleted_at).slice(0, 50).map((item) => ({
@@ -1367,6 +1441,10 @@ function App() {
             onPin={pinChatMessage}
             onProject={addChatMessageToProject}
             onIntegrate={integrateChatMessage}
+            publicMode={publicMode}
+            usage={usage}
+            limits={publicLimits}
+            onOpenSidebar={() => setSidebarOpen(true)}
           />
         )}
       </main>

@@ -229,3 +229,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - NEXUS_PUBLIC_MODE serves anonymous guests through HMAC-signed tokens; only chat, model, and the guest's own conversation routes exist, and every operator route returns 404 even with the owner token.
 - Guest chat runs with no tools, no long-term memory, and a guardrail instruction; conversations are scoped to their guest and deleted after 30 idle days.
 - Daily limits apply per guest, per IP, and for new sessions per IP; frontier models draw on the paid-model budget as a shared pool with a per-guest daily cap and fall back to the free default once it is spent.
+
+## V2.34 - Guest experience and navigation polish (completed)
+
+- On the public service the app starts a guest session automatically, shows only chat, hides operator tools, approvals, and system polling, and displays remaining daily messages plus a privacy notice.
+- Conversations are grouped by date (Pinned, Today, Yesterday, Previous 7 and 30 days, Older), and bulk selection controls appear only in an explicit select mode.
+- Assistant messages gain a copy action, guest suggestions fit a tool-less chat, and on small screens the sidebar becomes a slide-in drawer with a menu button.

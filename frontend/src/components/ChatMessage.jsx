@@ -10,7 +10,7 @@ const TOOL_STATE_LABELS = {
   error: "failed",
 };
 
-function ChatMessage({ item, models, project, onDelete, onPin, onProject, onIntegrate }) {
+function ChatMessage({ item, models, project, onDelete, onPin, onProject, onIntegrate, publicMode = false }) {
   const isUser = item.role === "user";
   const [integrating, setIntegrating] = useState(false);
   const [preview, setPreview] = useState(null);
@@ -18,6 +18,17 @@ function ChatMessage({ item, models, project, onDelete, onPin, onProject, onInte
   const [actionError, setActionError] = useState("");
   const actions = new Set((item.actions || []).map((action) => action.action));
   const persisted = Number.isInteger(item.id);
+  const [copied, setCopied] = useState(false);
+
+  async function copyMessage() {
+    try {
+      await navigator.clipboard.writeText(item.content || "");
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   async function previewIntegration(event) {
     event.preventDefault();
@@ -88,10 +99,13 @@ function ChatMessage({ item, models, project, onDelete, onPin, onProject, onInte
       </div>
       {item.stopped && <p className="hint">Stopped before completion; this partial reply was not saved.</p>}
       {persisted && <div className="message-actions">
+        {!isUser && <button onClick={() => void copyMessage()}>{copied ? "Copied" : "Copy"}</button>}
         <button onClick={() => void onDelete(item)}>Delete</button>
-        <button onClick={() => void onPin(item)} disabled={actions.has("pinned")}>{actions.has("pinned") ? "Pinned" : "Pin"}</button>
-        <button onClick={() => void onProject(item)} disabled={!project || actions.has("project")}>{actions.has("project") ? "Added to Project" : "Add to Project"}</button>
-        <button onClick={() => { setIntegrating((current) => !current); setPreview(null); setActionError(""); }} disabled={!models.length}>Integrate</button>
+        {!publicMode && <>
+          <button onClick={() => void onPin(item)} disabled={actions.has("pinned")}>{actions.has("pinned") ? "Pinned" : "Pin"}</button>
+          <button onClick={() => void onProject(item)} disabled={!project || actions.has("project")}>{actions.has("project") ? "Added to Project" : "Add to Project"}</button>
+          <button onClick={() => { setIntegrating((current) => !current); setPreview(null); setActionError(""); }} disabled={!models.length}>Integrate</button>
+        </>}
       </div>}
       {integrating && <section className="message-integration">
         <strong>Integration handoff</strong>
