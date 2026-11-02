@@ -62,3 +62,17 @@ Current source references:
 
 Model availability changes independently of NEXUS. Update the checked-in catalog,
 tests, and documentation together when providers deprecate or replace model IDs.
+
+## Synced OpenRouter catalog (V2.28)
+
+NEXUS syncs OpenRouter's public model list at startup and on `POST /api/models/sync`,
+caches it in the database, and adds every text model to the picker with its context
+length and per-million-token prices. Models with missing or variable pricing are
+skipped. `:free` and zero-priced models work immediately with an OpenRouter key.
+Paid models, including frontier models from Anthropic, OpenAI, Google, xAI,
+DeepSeek, and Moonshot, stay blocked until `NEXUS_ALLOW_PAID_MODELS=true`, and every
+paid call is metered against `NEXUS_PAID_MONTHLY_BUDGET_USD` (default `5`). NEXUS
+records OpenRouter's reported cost (or token usage times catalog price) per call and
+refuses further paid calls once the month's total reaches the cap. Check spend with
+`GET /api/usage/spend`.
+

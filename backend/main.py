@@ -73,6 +73,8 @@ from backend.app.security.runtime import (
 )
 from backend.app.core.config import get_settings
 from backend.app.models.catalog import ModelRegistry
+from backend.app.models.discovery import ModelDiscovery, parse_openai_models, parse_openrouter_models
+from backend.app.models.spend import SpendLedger, current_month
 from backend.app.media.service import MediaService
 from backend.app.integrations.github import GitHubProvider
 from backend.app.integrations.mcp import mcp_adapter
@@ -97,7 +99,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.27.0"
+APP_VERSION = "2.28.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -261,7 +263,31 @@ voice_service = VoiceService(
 task_scheduler = TaskScheduler(approval_manager.execute_or_request)
 task_scheduler.initialize()
 
-model_registry = ModelRegistry(settings)
+model_discovery = ModelDiscovery()
+model_discovery.initialize()
+spend_ledger = SpendLedger()
+spend_ledger.initialize()
+model_registry = ModelRegistry(settings, model_discovery, spend_ledger)
+
+
+def catalog_sources() -> list[dict]:
+    """Model catalogs NEXUS can sync. URLs come only from configuration."""
+    headers = {}
+    if settings.openrouter_api_key:
+        headers["Authorization"] = f"Bearer {settings.openrouter_api_key}"
+    return [{
+        "provider": "openrouter",
+        "url": f"{settings.openrouter_base_url.rstrip('/')}/models",
+        "parser": parse_openrouter_models,
+        "headers": headers,
+    }]
+
+
+def sync_model_catalogs() -> list[dict]:
+    return [
+        model_discovery.sync(source["provider"], source["url"], source["parser"], source["headers"])
+        for source in catalog_sources()
+    ]
 
 
 MAX_CHAT_MESSAGE_CHARS = 20_000
@@ -445,6 +471,25 @@ async def public_config():
 @app.get("/api/models")
 async def models():
     return model_registry.public_catalog()
+
+
+@app.post("/api/models/sync")
+async def sync_models():
+    return {"results": await asyncio.to_thread(sync_model_catalogs)}
+
+
+@app.get("/api/usage/spend")
+async def model_spend():
+    spent = await asyncio.to_thread(spend_ledger.month_total)
+    budget = settings.paid_monthly_budget_usd
+    return {
+        "month": current_month(),
+        "spent_usd": round(spent, 6),
+        "budget_usd": budget,
+        "remaining_usd": round(max(0.0, budget - spent), 6),
+        "paid_models_allowed": settings.allow_paid_models,
+        "breakdown": await asyncio.to_thread(spend_ledger.month_breakdown),
+    }
 
 
 @app.get("/api/operations")
@@ -1539,6 +1584,8 @@ async def transcribe_voice(audio: UploadFile):
 
 @app.on_event("startup")
 async def start_automation_scheduler():
+    if settings.model_catalog_sync:
+        asyncio.get_running_loop().run_in_executor(None, sync_model_catalogs)
     for server in mcp_adapter.status():
         if server["enabled"] and server["auth_configured"]:
             try:

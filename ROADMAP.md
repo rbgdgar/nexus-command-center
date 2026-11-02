@@ -193,3 +193,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - A workspace toolbar opens an approvals inbox drawer that shows each pending tool, its arguments, and the passphrase field where step-up applies.
 - All browser confirm and prompt dialogs are replaced by accessible in-app dialogs; moving a conversation to Recently deleted happens immediately with an Undo toast, while irreversible actions keep an explicit danger confirmation.
 - A skip link, visible focus outlines, and a global reduced-motion rule improve keyboard and motion accessibility.
+
+## V2.28 - OpenRouter catalog sync and spend cap (completed)
+
+- NEXUS syncs OpenRouter's public model list at startup or on demand, caches it in the database, and lists every text model with context length and per-million-token prices; unknown or variable pricing is excluded.
+- Free models are usable immediately with an OpenRouter key; paid and frontier models stay behind NEXUS_ALLOW_PAID_MODELS.
+- Every paid call is metered from provider-reported cost or token usage, recorded per month, and refused once NEXUS_PAID_MONTHLY_BUDGET_USD is reached; GET /api/usage/spend reports the month's spend.

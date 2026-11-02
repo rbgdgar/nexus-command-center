@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     model_fallback_enabled: bool = True
     model_fallbacks: str = "gemini,openrouter,groq"
     allow_paid_models: bool = False
+    paid_monthly_budget_usd: float = 5.0
+    model_catalog_sync: bool = True
     ollama_enabled: bool = False
     llama_cpp_enabled: bool = False
     llama_cpp_executable: Path | None = None

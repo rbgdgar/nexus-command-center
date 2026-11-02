@@ -10,6 +10,7 @@ from backend.app.models.ollama import OllamaModel
 from backend.app.models.llama_cpp import LlamaCppModel
 from backend.app.models.openai_compatible import OpenAICompatibleModel
 from backend.app.models.router import FallbackChatModel
+from backend.app.models.spend import MeteredChatModel
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,11 @@ class ModelProfile:
     allowed: bool = True
     setup_url: str = ""
     notes: str = ""
+    context_length: int | None = None
+    prompt_price: float = 0.0  # USD per million input tokens
+    completion_price: float = 0.0  # USD per million output tokens
+    frontier: bool = False
+    synced: bool = False
 
     @property
     def id(self) -> str:
@@ -41,8 +47,33 @@ class ModelProfile:
 
 
 class ModelRegistry:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, discovery=None, ledger=None):
         self.settings = settings
+        self.discovery = discovery
+        self.ledger = ledger
+
+    def _synced_profiles(self, provider: str, configured: bool, existing: set[str],
+                         setup_url: str, notes: str) -> list[ModelProfile]:
+        if self.discovery is None:
+            return []
+        profiles = []
+        for item in self.discovery.models(provider):
+            if f"{provider}:{item.model}" in existing:
+                continue
+            capabilities = ("text",) + (("vision",) if item.vision else ()) + (("tools",) if item.tools else ())
+            profiles.append(ModelProfile(
+                provider, item.model, item.label,
+                "free" if item.free else "paid",
+                capabilities, configured,
+                item.free or self.settings.allow_paid_models,
+                setup_url, notes,
+                context_length=item.context_length,
+                prompt_price=item.prompt_price,
+                completion_price=item.completion_price,
+                frontier=item.frontier,
+                synced=True,
+            ))
+        return profiles
 
     def profiles(self) -> list[ModelProfile]:
         gemini_ready = bool(self.settings.gemini_api_key)
@@ -61,6 +92,10 @@ class ModelRegistry:
             ModelProfile("openai", "gpt-5.6-terra", "GPT-5.6 Terra", "paid", ("text", "vision", "tools"), openai_ready, paid_allowed, "https://platform.openai.com/api-keys", "Balanced intelligence and cost"),
             ModelProfile("openai", "gpt-5.6-luna", "GPT-5.6 Luna", "paid", ("text", "vision", "tools"), openai_ready, paid_allowed, "https://platform.openai.com/api-keys", "High-volume cost-sensitive workloads"),
         ]
+        profiles.extend(self._synced_profiles(
+            "openrouter", openrouter_ready, {profile.id for profile in profiles},
+            "https://openrouter.ai/settings/keys", "Synced from the OpenRouter catalog",
+        ))
         ollama_ready = self.settings.model_provider == "ollama" or self.settings.ollama_enabled
         installed_ollama = self._installed_ollama_models() if ollama_ready else set()
         local_models = [
@@ -108,6 +143,8 @@ class ModelRegistry:
             "default_model": self._default_model(self.settings.model_provider),
             "free_first": True,
             "paid_models_allowed": self.settings.allow_paid_models,
+            "paid_monthly_budget_usd": self.settings.paid_monthly_budget_usd,
+            "sync": self.discovery.status() if self.discovery else {},
             "models": [profile.public() for profile in self.profiles()],
         }
 
@@ -213,9 +250,17 @@ class ModelRegistry:
             ),
         }
         base_url, api_key, headers = configurations[profile.provider]
-        return OpenAICompatibleModel(
-            profile.provider, profile.model, base_url, api_key, headers=headers
+        client = OpenAICompatibleModel(
+            profile.provider, profile.model, base_url, api_key, headers=headers,
+            extra_payload={"usage": {"include": True}} if profile.provider == "openrouter" else None,
+            stream_usage=profile.provider in {"openrouter", "openai"},
         )
+        if profile.cost_tier in {"paid", "unknown"} and self.ledger is not None:
+            return MeteredChatModel(
+                client, self.ledger, self.settings.paid_monthly_budget_usd,
+                profile.prompt_price, profile.completion_price,
+            )
+        return client
 
     def _default_model(self, provider: str) -> str:
         defaults = {

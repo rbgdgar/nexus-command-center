@@ -39,6 +39,8 @@ class OpenAICompatibleModel:
         api_key: str | None = None,
         headers: dict[str, str] | None = None,
         client: httpx.AsyncClient | None = None,
+        extra_payload: dict[str, Any] | None = None,
+        stream_usage: bool = False,
     ):
         if not provider_name.strip():
             raise ValueError("Provider name is required")
@@ -57,6 +59,9 @@ class OpenAICompatibleModel:
         self.api_key = api_key
         self.headers = headers or {}
         self.client = client
+        self.extra_payload = extra_payload or {}
+        self.stream_usage = stream_usage
+        self.last_usage: dict[str, Any] | None = None
 
     def _request(self, messages, tools, stream=False):
         payload: dict[str, Any] = {
@@ -68,8 +73,11 @@ class OpenAICompatibleModel:
                 {"type": "function", "function": _lower_schema_types(declaration)}
                 for declaration in tool_declarations(tools)
             ]
+        payload.update(self.extra_payload)
         if stream:
             payload["stream"] = True
+            if self.stream_usage:
+                payload["stream_options"] = {"include_usage": True}
         headers = {"Content-Type": "application/json", **self.headers}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -87,7 +95,9 @@ class OpenAICompatibleModel:
             async with httpx.AsyncClient(timeout=120.0) as client:
                 response = await client.post(endpoint, headers=headers, json=payload)
         response.raise_for_status()
-        return self._parse(response.json())
+        data = response.json()
+        self.last_usage = data.get("usage") if isinstance(data.get("usage"), dict) else None
+        return self._parse(data)
 
     async def chat_stream(
         self,
@@ -104,6 +114,7 @@ class OpenAICompatibleModel:
     async def _consume_stream(self, client, endpoint, headers, payload, on_delta):
         content: list[str] = []
         calls: dict[int, dict[str, str]] = {}
+        self.last_usage = None
         async with client.stream("POST", endpoint, headers=headers, json=payload) as response:
             response.raise_for_status()
             async for data in iter_sse_data(response):
@@ -113,6 +124,8 @@ class OpenAICompatibleModel:
                     chunk = json.loads(data)
                 except json.JSONDecodeError:
                     continue
+                if isinstance(chunk.get("usage"), dict):
+                    self.last_usage = chunk["usage"]
                 for choice in chunk.get("choices") or []:
                     delta = choice.get("delta") or {}
                     text = delta.get("content")
