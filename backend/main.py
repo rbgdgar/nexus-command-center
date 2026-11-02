@@ -42,6 +42,8 @@ from backend.app.memory.store import (
     trash_conversation,
     update_conversation,
     conversation_exists,
+    conversation_belongs_to,
+    purge_inactive_guest_conversations,
 )
 from backend.app.memory.long_term import (
     MEMORY_CATEGORIES,
@@ -81,6 +83,8 @@ from backend.app.models.discovery import (
     parse_openrouter_models,
 )
 from backend.app.models.spend import SpendLedger, current_month
+from backend.app.models.router import FallbackChatModel
+from backend.app.public.guest import DailyQuota, GuestSessions
 from backend.app.media.service import MediaService
 from backend.app.integrations.github import GitHubProvider
 from backend.app.integrations.mcp import mcp_adapter
@@ -105,7 +109,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.32.0"
+APP_VERSION = "2.33.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -120,12 +124,65 @@ app.add_middleware(
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-NEXUS-Approval"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-NEXUS-Approval", "X-NEXUS-Guest"],
     expose_headers=["X-Request-ID", "Retry-After"],
 )
 request_limiter = SlidingWindowLimiter()
 auth_failure_limiter = SlidingWindowLimiter()
 step_up_verifier = StepUpVerifier(settings)
+guest_sessions = GuestSessions(
+    settings.public_session_secret.get_secret_value() if settings.public_session_secret else None
+)
+public_quota = DailyQuota()
+public_quota.initialize()
+GUEST_HEADER = "X-NEXUS-Guest"
+PUBLIC_GUEST_INSTRUCTION = (
+    "This is the public NEXUS chat. You have no tools, files, memory, or machine access "
+    "here, so never claim to run commands, read files, browse, or take actions; answer "
+    "from your own knowledge and say so when you are unsure."
+)
+_CONVERSATION = r"/api/conversations/[^/]+"
+PUBLIC_ROUTES = [
+    (method, re.compile(f"^{pattern}$"))
+    for method, pattern in (
+        ("GET", r"/api/config"),
+        ("GET", r"/api/models"),
+        ("POST", r"/api/public/session"),
+        ("GET", r"/api/public/usage"),
+        ("POST", r"/api/chat/stream"),
+        ("GET", r"/api/conversations"),
+        ("GET", _CONVERSATION),
+        ("PATCH", _CONVERSATION),
+        ("DELETE", _CONVERSATION),
+        ("POST", _CONVERSATION + r"/restore"),
+        ("DELETE", _CONVERSATION + r"/purge"),
+        ("DELETE", _CONVERSATION + r"/messages/\d+"),
+    )
+]
+
+
+def public_route_allowed(method: str, path: str) -> bool:
+    return method == "OPTIONS" or any(
+        method == allowed and pattern.match(path) for allowed, pattern in PUBLIC_ROUTES
+    )
+
+
+def request_owner(request: Request) -> str | None:
+    """Conversation owner for this request: None for the operator, a guest id in public mode."""
+    if not settings.public_mode:
+        return None
+    guest_id = guest_sessions.verify(request.headers.get(GUEST_HEADER))
+    if not guest_id:
+        raise HTTPException(status_code=401, detail="Start a guest session to chat")
+    return guest_id
+
+
+def owned_conversation(request: Request, conversation_id: str) -> str | None:
+    """In public mode, 404 unless the guest owns the conversation (the operator owns all)."""
+    owner = request_owner(request)
+    if settings.public_mode and not conversation_belongs_to(conversation_id, owner):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return owner
 STEP_UP_FAILURE_LIMIT = Limit(5, 900)
 
 
@@ -192,6 +249,14 @@ async def require_api_access(request: Request, call_next):
                 content={"detail": "Too many requests; slow down and retry later"},
                 headers={"Retry-After": str(retry)},
             )
+
+    if settings.public_mode and is_api:
+        if not public_route_allowed(request.method, path):
+            return JSONResponse(
+                status_code=404,
+                content={"detail": "This feature is not available on the public NEXUS service"},
+            )
+        return await call_next(request)
 
     if protected and not settings.access_token:
         if not (
@@ -475,8 +540,15 @@ async def root():
 @app.get("/api/config")
 async def public_config():
     return {
-        "authentication_required": bool(settings.access_token),
+        "authentication_required": bool(settings.access_token) and not settings.public_mode,
         "demo_mode": settings.demo_mode,
+        "public_mode": settings.public_mode,
+        "public_limits": {
+            "daily_messages": settings.public_guest_daily_messages,
+            "daily_frontier_messages": settings.public_guest_daily_paid_messages,
+            "max_message_chars": settings.public_max_message_chars,
+            "retention_days": settings.public_guest_retention_days,
+        } if settings.public_mode else None,
         "approval_step_up": {
             key: step_up_verifier.status()[key] for key in ("enforced", "ready", "header")
         },
@@ -488,7 +560,51 @@ async def public_config():
 
 @app.get("/api/models")
 async def models():
-    return model_registry.public_catalog()
+    catalog = model_registry.public_catalog()
+    if settings.public_mode:
+        catalog["models"] = [item for item in catalog["models"] if item["state"] == "ready"]
+    return catalog
+
+
+@app.post("/api/public/session", status_code=201)
+async def start_guest_session(request: Request):
+    if not settings.public_mode:
+        raise HTTPException(status_code=404, detail="Not found")
+    peer_host = request.client.host if request.client else None
+    ip = client_key(request.headers, peer_host)
+    over = await asyncio.to_thread(
+        public_quota.consume, {f"session-ip:{ip}": settings.public_ip_daily_sessions}
+    )
+    if over:
+        raise HTTPException(status_code=429, detail="Too many new guest sessions today; try again tomorrow")
+    _guest_id, token = guest_sessions.issue()
+    return {"guest_token": token, "header": GUEST_HEADER}
+
+
+@app.get("/api/public/usage")
+async def guest_usage(request: Request):
+    owner = request_owner(request)
+    if owner is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    used = await asyncio.to_thread(public_quota.used, f"guest:{owner}")
+    paid_used = await asyncio.to_thread(public_quota.used, f"paid:{owner}")
+    spent = await asyncio.to_thread(spend_ledger.month_total)
+    return {
+        "messages_used": used,
+        "messages_limit": settings.public_guest_daily_messages,
+        "frontier_used": paid_used,
+        "frontier_limit": settings.public_guest_daily_paid_messages,
+        "frontier_pool_available": settings.allow_paid_models and spent < settings.paid_monthly_budget_usd,
+    }
+
+
+def public_model_client(provider: str | None, model: str | None):
+    """Route a guest request. Paid models fall back to the free default when the pool is spent."""
+    profile = model_registry.select_profile(provider, model)
+    client = model_registry.routed(profile.provider, profile.model)
+    if profile.cost_tier in {"paid", "unknown"}:
+        return FallbackChatModel([client, model_registry.routed()]), True
+    return client, False
 
 
 @app.post("/api/models/sync")
@@ -767,21 +883,52 @@ def _sse(event: str, data: dict) -> str:
 
 
 @app.post("/api/chat/stream")
-async def chat_stream(request: ChatRequest):
+async def chat_stream(request: ChatRequest, http_request: Request):
     """Stream a chat reply as server-sent events.
 
     Events: ``start`` (conversation id), ``delta`` (text), ``tool`` (tool name and
     state only), ``done`` (persisted messages), ``error`` (safe message). Closing
     the connection cancels generation and nothing is persisted.
     """
+    owner = request_owner(http_request)
+    public = settings.public_mode
     try:
-        model_client = model_registry.routed(request.provider, request.model)
+        if public:
+            model_client, uses_pool = public_model_client(request.provider, request.model)
+        else:
+            model_client, uses_pool = model_registry.routed(request.provider, request.model), False
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+    if public:
+        if len(request.message) > settings.public_max_message_chars:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Public messages are limited to {settings.public_max_message_chars} characters",
+            )
+        peer_host = http_request.client.host if http_request.client else None
+        limits = {
+            f"guest:{owner}": settings.public_guest_daily_messages,
+            f"ip:{client_key(http_request.headers, peer_host)}": settings.public_ip_daily_messages,
+        }
+        if uses_pool:
+            limits[f"paid:{owner}"] = settings.public_guest_daily_paid_messages
+        over = await asyncio.to_thread(public_quota.consume, limits)
+        if over:
+            detail = (
+                "You have used today's frontier-model messages; pick a free model or come back tomorrow"
+                if over.startswith("paid:")
+                else "Daily message limit reached; please come back tomorrow"
+            )
+            raise HTTPException(status_code=429, detail=detail)
     conversation_id = request.conversation_id
+    if (
+        public and conversation_id and conversation_exists(conversation_id)
+        and not conversation_belongs_to(conversation_id, owner)
+    ):
+        raise HTTPException(status_code=404, detail="Conversation not found")
     created_new = not conversation_id or not conversation_exists(conversation_id)
     if created_new:
-        conversation_id = create_conversation(title=request.message[:60])
+        conversation_id = create_conversation(title=request.message[:60], owner_id=owner)
     history = get_messages(conversation_id, limit=20)
     queue: asyncio.Queue = asyncio.Queue()
     completed = False
@@ -791,10 +938,11 @@ async def chat_stream(request: ChatRequest):
 
     async def produce():
         try:
-            response = await NexusAgent(model_client=model_client).run(
+            response = await NexusAgent(model_client=model_client, tools_enabled=not public).run(
                 request.message,
                 history=history,
-                relevant_memories=search_memory(request.message, limit=5),
+                relevant_memories=None if public else search_memory(request.message, limit=5),
+                specialist_instruction=PUBLIC_GUEST_INSTRUCTION if public else None,
                 on_event=on_event,
             )
             user_message = add_message(conversation_id, "user", request.message)
@@ -850,6 +998,7 @@ async def chat_stream(request: ChatRequest):
 
 @app.get("/api/conversations")
 async def conversations(
+    http_request: Request,
     include_archived: bool = False,
     include_deleted: bool = False,
 ):
@@ -857,12 +1006,14 @@ async def conversations(
         "conversations": list_conversations(
             include_archived=include_archived,
             include_deleted=include_deleted,
+            owner_id=request_owner(http_request),
         )
     }
 
 
 @app.get("/api/conversations/{conversation_id}")
-async def conversation(conversation_id: str):
+async def conversation(conversation_id: str, http_request: Request):
+    owned_conversation(http_request, conversation_id)
     if not conversation_exists(conversation_id):
         raise HTTPException(status_code=404, detail="Conversation not found")
     return {
@@ -875,7 +1026,8 @@ async def conversation(conversation_id: str):
 
 
 @app.patch("/api/conversations/{conversation_id}")
-async def revise_conversation(conversation_id: str, request: ConversationUpdate):
+async def revise_conversation(conversation_id: str, request: ConversationUpdate, http_request: Request):
+    owned_conversation(http_request, conversation_id)
     if not get_conversation(conversation_id):
         raise HTTPException(status_code=404, detail="Conversation not found")
     try:
@@ -898,7 +1050,8 @@ async def revise_conversation(conversation_id: str, request: ConversationUpdate)
 
 
 @app.delete("/api/conversations/{conversation_id}")
-async def remove_conversation(conversation_id: str):
+async def remove_conversation(conversation_id: str, http_request: Request):
+    owned_conversation(http_request, conversation_id)
     deleted = trash_conversation(conversation_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Conversation not found")
@@ -911,7 +1064,8 @@ async def remove_conversation(conversation_id: str):
 
 
 @app.post("/api/conversations/{conversation_id}/restore")
-async def recover_conversation(conversation_id: str):
+async def recover_conversation(conversation_id: str, http_request: Request):
+    owned_conversation(http_request, conversation_id)
     restored = restore_conversation(conversation_id)
     if not restored:
         raise HTTPException(status_code=404, detail="Deleted conversation not found")
@@ -920,7 +1074,8 @@ async def recover_conversation(conversation_id: str):
 
 
 @app.delete("/api/conversations/{conversation_id}/purge")
-async def purge_conversation(conversation_id: str):
+async def purge_conversation(conversation_id: str, http_request: Request):
+    owned_conversation(http_request, conversation_id)
     conversation = get_conversation(conversation_id)
     if not conversation or not conversation["deleted_at"]:
         raise HTTPException(status_code=404, detail="Deleted conversation not found")
@@ -931,7 +1086,8 @@ async def purge_conversation(conversation_id: str):
 
 
 @app.delete("/api/conversations/{conversation_id}/messages/{message_id}")
-async def remove_chat_message(conversation_id: str, message_id: int):
+async def remove_chat_message(conversation_id: str, message_id: int, http_request: Request):
+    owned_conversation(http_request, conversation_id)
     if message_id < 1 or not delete_message(conversation_id, message_id):
         raise HTTPException(status_code=404, detail="Chat message not found")
     log_event("chat_message_deleted", conversation_id=conversation_id, message_id=message_id)
@@ -1600,9 +1756,25 @@ async def transcribe_voice(audio: UploadFile):
     return {"transcript": transcript}
 
 
+async def purge_guest_data_forever():
+    while True:
+        try:
+            removed = await asyncio.to_thread(
+                purge_inactive_guest_conversations, settings.public_guest_retention_days
+            )
+            await asyncio.to_thread(public_quota.prune)
+            log_event("public_guest_purge", conversations_removed=removed)
+        except Exception as error:
+            log_event("public_guest_purge_failed", error=error.__class__.__name__)
+        await asyncio.sleep(6 * 60 * 60)
+
+
 async def start_background_services():
     if settings.model_catalog_sync:
         asyncio.get_running_loop().run_in_executor(None, sync_model_catalogs)
+    if settings.public_mode:
+        app.state.guest_purge_task = asyncio.create_task(purge_guest_data_forever())
+        return
     for server in mcp_adapter.status():
         if server["enabled"] and server["auth_configured"]:
             try:
@@ -1614,6 +1786,9 @@ async def start_background_services():
 
 
 async def stop_background_services():
+    purge_task = getattr(app.state, "guest_purge_task", None)
+    if purge_task:
+        purge_task.cancel()
     await orchestration_service.shutdown()
     await task_scheduler.stop()
 

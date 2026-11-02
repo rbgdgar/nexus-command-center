@@ -223,3 +223,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 
 - Background services start and stop through a FastAPI lifespan handler instead of the deprecated startup and shutdown events.
 - The test suite runs against a temporary database and media folder created before the backend loads, so local data/nexus.db and any configured PostgreSQL database are never modified by tests.
+
+## V2.33 - Public guest mode (completed)
+
+- NEXUS_PUBLIC_MODE serves anonymous guests through HMAC-signed tokens; only chat, model, and the guest's own conversation routes exist, and every operator route returns 404 even with the owner token.
+- Guest chat runs with no tools, no long-term memory, and a guardrail instruction; conversations are scoped to their guest and deleted after 30 idle days.
+- Daily limits apply per guest, per IP, and for new sessions per IP; frontier models draw on the paid-model budget as a shared pool with a per-guest daily cap and fall back to the free default once it is spent.

@@ -86,6 +86,15 @@ class Settings(BaseSettings):
     auth_failure_limit: int = 10
     auth_failure_window_seconds: int = 300
     demo_mode: bool = False
+    # Public chat service: anonymous guests, chat only, no tools or operator data.
+    public_mode: bool = False
+    public_session_secret: SecretStr | None = None
+    public_guest_daily_messages: int = 60
+    public_ip_daily_messages: int = 300
+    public_ip_daily_sessions: int = 20
+    public_guest_daily_paid_messages: int = 10
+    public_guest_retention_days: int = 30
+    public_max_message_chars: int = 4000
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     serve_frontend: bool = False
     frontend_dist_path: Path = Path("frontend/dist")

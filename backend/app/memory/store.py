@@ -75,6 +75,10 @@ def initialize_database():
                 connection.execute(
                     "ALTER TABLE conversations ADD COLUMN deleted_at TEXT"
                 )
+            if "owner_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE conversations ADD COLUMN owner_id TEXT"
+                )
         else:
             connection.execute(
                 "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pinned INTEGER NOT NULL DEFAULT 0"
@@ -85,11 +89,18 @@ def initialize_database():
             connection.execute(
                 "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS deleted_at TEXT"
             )
+            connection.execute(
+                "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS owner_id TEXT"
+            )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_conversations_owner ON conversations (owner_id, updated_at)"
+        )
 
         connection.commit()
 
 
-def create_conversation(title: str = "New Conversation") -> str:
+def create_conversation(title: str = "New Conversation", owner_id: str | None = None) -> str:
+    """Create a conversation; ``owner_id`` is set only for public guests (owner rows stay NULL)."""
     conversation_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc).isoformat()
 
@@ -100,15 +111,17 @@ def create_conversation(title: str = "New Conversation") -> str:
                 id,
                 title,
                 created_at,
-                updated_at
+                updated_at,
+                owner_id
             )
-            VALUES (?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
                 conversation_id,
                 title,
                 now,
                 now,
+                owner_id,
             ),
         )
 
@@ -324,19 +337,25 @@ def list_conversations(
     limit: int = 50,
     include_archived: bool = False,
     include_deleted: bool = False,
+    owner_id: str | None = None,
 ) -> list[dict]:
+    """List conversations for one owner: ``None`` is the operator, a string is a guest."""
     purge_expired_conversations()
+    owner_clause = "owner_id IS NULL" if owner_id is None else "owner_id = ?"
+    owner_params = () if owner_id is None else (owner_id,)
     with _connection() as connection:
         rows = connection.execute(
-            """
+            f"""
             SELECT id, title, created_at, updated_at, pinned, archived_at, deleted_at
             FROM conversations
-            WHERE (deleted_at IS NULL OR ? = 1)
+            WHERE {owner_clause}
+              AND (deleted_at IS NULL OR ? = 1)
               AND (deleted_at IS NOT NULL OR archived_at IS NULL OR ? = 1)
             ORDER BY pinned DESC, updated_at DESC
             LIMIT ?
             """,
             (
+                *owner_params,
                 1 if include_deleted else 0,
                 1 if include_archived else 0,
                 limit,
@@ -378,3 +397,32 @@ def conversation_exists(conversation_id: str) -> bool:
         ).fetchone()
 
     return row is not None
+
+
+_MISSING = object()
+
+
+def conversation_owner(conversation_id: str):
+    """Return the owner id (None for operator rows), or ``_MISSING`` if absent."""
+    with _connection() as connection:
+        row = connection.execute(
+            "SELECT owner_id FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+    return row["owner_id"] if row else _MISSING
+
+
+def conversation_belongs_to(conversation_id: str, owner_id: str | None) -> bool:
+    owner = conversation_owner(conversation_id)
+    return owner is not _MISSING and owner == owner_id
+
+
+def purge_inactive_guest_conversations(retention_days: int) -> int:
+    """Delete guest conversations (and their messages) idle longer than the retention."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
+    with _connection() as connection:
+        cursor = connection.execute(
+            "DELETE FROM conversations WHERE owner_id IS NOT NULL AND updated_at <= ?",
+            (cutoff,),
+        )
+    return cursor.rowcount

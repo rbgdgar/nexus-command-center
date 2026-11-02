@@ -92,7 +92,7 @@ Rules:
 
 
 class NexusAgent:
-    def __init__(self, model_client=None):
+    def __init__(self, model_client=None, tools_enabled: bool = True):
         settings = get_settings()
         if model_client is not None:
             self.client = model_client
@@ -178,6 +178,10 @@ class NexusAgent:
             "get_index_status": get_index_status,
         }
         self.available_functions.update({tool.__name__: tool for tool in self.tools})
+        if not tools_enabled:
+            # Public/guest chat: the model gets no tools and no tool call can execute.
+            self.tools = []
+            self.available_functions = {}
 
     async def run(
         self,
