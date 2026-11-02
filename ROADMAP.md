@@ -211,3 +211,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - scripts/nexus_airllm_server.py serves one AirLLM model through GET /v1/models and POST /v1/chat/completions, with heavy GPU dependencies isolated in requirements-airllm.txt.
 - The sidecar binds to loopback by default, requires a bearer token for any other address, bounds request size and new tokens, serializes generation, and does not log prompts.
 - NEXUS connects through NEXUS_AIRLLM_* settings as a tool-less local gateway whose model list is synced like other gateways.
+
+## V2.31 - Chat-first interface (completed)
+
+- The home page is a centered conversation with a welcome screen, suggestion cards, right-aligned user bubbles, and an auto-growing rounded composer with voice, send, and stop controls.
+- Assistant replies render markdown (tables, lists, links, and code blocks with copy buttons) without raw HTML, loaded on demand to keep the initial bundle small.
+- A searchable model picker groups ready, frontier, free, gateway, and local models with prices, context length, and the reason any model is unavailable.
+- Tool pages move into a collapsible Workspace menu, and system metrics move to the Operations page, which lists core models and counts synced ones.

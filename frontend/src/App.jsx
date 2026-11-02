@@ -8,8 +8,7 @@ import ApprovalsDrawer from "./components/ApprovalsDrawer.jsx";
 import CommandPalette from "./components/CommandPalette.jsx";
 import { requestJson, streamJsonEvents, streamChat } from "./api/client.js";
 import AccessGate from "./components/AccessGate.jsx";
-import Metric from "./components/Metric.jsx";
-import ChatMessage from "./components/ChatMessage.jsx";
+import ChatPage from "./pages/ChatPage.jsx";
 import MemoryPage from "./pages/MemoryPage.jsx";
 import ProjectsPage from "./pages/ProjectsPage.jsx";
 import ActivityPage from "./pages/ActivityPage.jsx";
@@ -58,6 +57,7 @@ function App() {
   const { confirm, prompt, toast } = useFeedback();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(() => pageForPath(window.location.pathname) !== "command");
   const [memories, setMemories] = useState([]);
   const [projects, setProjects] = useState([]);
   const [indexing, setIndexing] = useState(false);
@@ -952,6 +952,27 @@ function App() {
     };
   }, []);
 
+  function renderNavLink(item) {
+    return (
+      <a
+        key={item.id}
+        href={item.path}
+        className={activePage === item.id ? "nav-link active" : "nav-link"}
+        aria-current={activePage === item.id ? "page" : undefined}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+          event.preventDefault();
+          openPage(item.id);
+        }}
+      >
+        <span>{item.label}</span>
+        {item.id === "activity" && pendingApprovalCount > 0 && (
+          <span className="nav-badge" aria-label={`${pendingApprovalCount} pending approvals`}>{pendingApprovalCount}</span>
+        )}
+      </a>
+    );
+  }
+
   if (routedPage === null) {
     return <Navigate to="/" replace />;
   }
@@ -1194,29 +1215,25 @@ function App() {
         </div>
 
         <nav aria-label="NEXUS sections">
-          {NAV_GROUPS.map((group) => (
-            <div className="nav-group" key={group.label}>
-              <p className="nav-group-label">{group.label}</p>
-              {group.items.map((item) => (
-                <a
-                  key={item.id}
-                  href={item.path}
-                  className={activePage === item.id ? "nav-link active" : "nav-link"}
-                  aria-current={activePage === item.id ? "page" : undefined}
-                  onClick={(event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-                    event.preventDefault();
-                    openPage(item.id);
-                  }}
-                >
-                  <span>{item.label}</span>
-                  {item.id === "activity" && pendingApprovalCount > 0 && (
-                    <span className="nav-badge" aria-label={`${pendingApprovalCount} pending approvals`}>{pendingApprovalCount}</span>
-                  )}
-                </a>
-              ))}
-            </div>
-          ))}
+          {NAV_GROUPS.slice(0, 1).flatMap((group) => group.items).map((item) => renderNavLink(item))}
+          <details
+            className="workspace-menu"
+            open={workspaceOpen}
+            onToggle={(event) => setWorkspaceOpen(event.currentTarget.open)}
+          >
+            <summary>
+              Workspace & tools
+              {pendingApprovalCount > 0 && !workspaceOpen && (
+                <span className="nav-badge" aria-label={`${pendingApprovalCount} pending approvals`}>{pendingApprovalCount}</span>
+              )}
+            </summary>
+            {NAV_GROUPS.slice(1).map((group) => (
+              <div className="nav-group" key={group.label}>
+                <p className="nav-group-label">{group.label}</p>
+                {group.items.map((item) => renderNavLink(item))}
+              </div>
+            ))}
+          </details>
         </nav>
 
         <div className="sidebar-status">
@@ -1328,156 +1345,29 @@ function App() {
         ) : activePage === "runner" ? (
           <RunnerPage data={runnerData} pairing={runnerPairing} onPair={pairRunner} onCreateJob={createRunnerJob} onDisable={disableRunner} onRefresh={loadRunner} />
         ) : activePage === "operations" ? (
-          <OperationsPage data={operations} onRefresh={loadOperations} />
+          <OperationsPage data={operations} system={system} onRefresh={loadOperations} />
         ) : (
-          <>
-        <header className="header command-header">
-          <div>
-            <p className="eyebrow">
-              V2.2 OPERATIONS MATRIX
-            </p>
-
-            <h2>NEXUS Command Center</h2>
-
-            <p className="description">
-              Local-first intelligence. Connected services. Human authority.
-            </p>
-          </div>
-
-          <div className="vision-core" aria-label="NEXUS intelligence core">
-            <span className="core-orbit orbit-one" />
-            <span className="core-orbit orbit-two" />
-            <span className="core-eye">N</span>
-            <small>{operations.state === "operational" ? "SYNCHRONIZED" : "MONITORING"}</small>
-          </div>
-
-          <div className="runtime">
-            <span
-              className={
-                backendOnline
-                  ? "status-dot online"
-                  : "status-dot offline"
-              }
-            />
-
-            {backendOnline
-              ? "SYSTEM ONLINE"
-              : "SYSTEM OFFLINE"}
-          </div>
-        </header>
-
-        <section className="metrics">
-          <Metric
-            title="CPU"
-            value={
-              system
-                ? `${system.cpu.cpu_percent}%`
-                : "--"
-            }
+          <ChatPage
+            messages={messages}
+            models={modelCatalog.models || []}
+            selectedModel={selectedModel}
+            setSelectedModel={setSelectedModel}
+            projects={projects}
+            message={message}
+            setMessage={setMessage}
+            onSend={sendMessage}
+            onStop={stopGenerating}
+            onKeyDown={handleKeyDown}
+            loading={loading}
+            recording={recording}
+            onRecord={startRecording}
+            onStopRecording={() => stopRecording(false)}
+            onCancelRecording={() => stopRecording(true)}
+            onDelete={deleteChatMessage}
+            onPin={pinChatMessage}
+            onProject={addChatMessageToProject}
+            onIntegrate={integrateChatMessage}
           />
-
-          <Metric
-            title="MEMORY"
-            value={
-              system
-                ? `${system.memory.percent_used}%`
-                : "--"
-            }
-          />
-
-          <Metric
-            title="AVAILABLE RAM"
-            value={
-              system
-                ? `${system.memory.available_gb} GB`
-                : "--"
-            }
-          />
-
-          <Metric
-            title="FREE DISK"
-            value={
-              system
-                ? `${system.disk.free_gb} GB`
-                : "--"
-            }
-          />
-        </section>
-
-        <section className="assistant-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">
-                AI AGENT
-              </p>
-
-              <h3>NEXUS Assistant</h3>
-            </div>
-
-            <label className="model-picker">
-              <span>MODEL</span>
-              <select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)}>
-                {(modelCatalog.models || []).map((item) => (
-                  <option key={item.id} value={item.id} disabled={!item.configured || !item.allowed}>
-                    {item.label} • {item.cost_tier}{!item.configured ? " • setup required" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="conversation">
-            {messages.length === 0 ? (
-              <div className="nexus-message">
-                NEXUS is ready.
-              </div>
-            ) : (
-              messages.map((item, index) => (
-                <ChatMessage
-                  key={item.id || index}
-                  item={item}
-                  models={(modelCatalog.models || []).filter((modelItem) => modelItem.configured && modelItem.allowed)}
-                  project={projects[0]}
-                  onDelete={deleteChatMessage}
-                  onPin={pinChatMessage}
-                  onProject={addChatMessageToProject}
-                  onIntegrate={integrateChatMessage}
-                />
-              ))
-            )}
-
-          </div>
-
-          <div className="input-area">
-            <button
-              className={recording ? "mic-button recording" : "mic-button"}
-              onClick={recording ? () => stopRecording(false) : startRecording}
-              disabled={loading}
-              title={recording ? "Stop and transcribe" : "Start push-to-talk"}
-            >{recording ? "Stop" : "Mic"}</button>
-            <textarea
-              value={message}
-              onChange={(event) =>
-                setMessage(event.target.value)
-              }
-              onKeyDown={handleKeyDown}
-              placeholder="Ask NEXUS anything..."
-            />
-
-            {loading ? (
-              <button className="stop-button" onClick={stopGenerating} aria-label="Stop generating">Stop</button>
-            ) : (
-              <button onClick={() => sendMessage()}>Send</button>
-            )}
-          </div>
-
-          {recording && <button className="cancel-recording" onClick={() => stopRecording(true)}>Cancel recording</button>}
-
-          <p className="hint">
-            Enter to send • Shift + Enter for new line
-          </p>
-        </section>
-          </>
         )}
       </main>
     </div>

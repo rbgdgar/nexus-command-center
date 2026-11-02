@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+
+// Loaded on demand so the markdown stack stays out of the initial bundle.
+const Markdown = lazy(() => import("./Markdown.jsx"));
 
 const TOOL_STATE_LABELS = {
   executed: "done",
@@ -78,7 +81,9 @@ function ChatMessage({ item, models, project, onDelete, onPin, onProject, onInte
         </ul>
       )}
       <div className="message-content" aria-live={item.streaming ? "polite" : undefined} aria-busy={item.streaming || undefined}>
-        {item.content || (item.streaming ? <span className="typing-indicator">Thinking</span> : null)}
+        {item.content
+          ? (isUser ? item.content : <Suspense fallback={<div className="markdown plain">{item.content}</div>}><Markdown>{item.content}</Markdown></Suspense>)
+          : (item.streaming ? <span className="typing-indicator">Thinking</span> : null)}
         {item.streaming && item.content && <span className="stream-cursor" aria-hidden="true" />}
       </div>
       {item.stopped && <p className="hint">Stopped before completion; this partial reply was not saved.</p>}
