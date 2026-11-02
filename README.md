@@ -221,7 +221,12 @@ commands are in [`docs/RUNNER.md`](docs/RUNNER.md).
 
 For an internet deployment, also set a high-entropy `NEXUS_ACCESS_TOKEN`. The
 browser keeps this token in session storage and sends it only as an HTTPS bearer
-token. Local development remains open when this setting is empty.
+token. When this setting is empty, NEXUS answers API calls only from direct
+loopback clients and returns `503` to everyone else, including proxied traffic.
+Every API client is rate limited (300 requests/minute, 30/minute for model,
+media, research, and agent calls), and 10 failed tokens in 5 minutes lock that
+client out for the rest of the window. The container runs as a non-root user and
+trusts the platform proxy's `X-Forwarded-Proto` so HTTPS checks and HSTS apply.
 
 ## Online deployment
 

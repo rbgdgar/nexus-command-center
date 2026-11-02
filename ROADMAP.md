@@ -158,3 +158,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Backend file tools resolve below the configured NEXUS_PROJECT_ROOT and reject secrets, VCS metadata, dependencies, generated output, logs, databases, and key material, including through symlinks.
 - Listing and search hide excluded entries; reads are capped at 2 MB and redact well-known credential formats before content reaches a model.
 - Project indexing and the outbound runner use the same policy; a parity test keeps the runner's standalone copy identical.
+
+## V2.23 - Authentication hardening (completed)
+
+- Without NEXUS_ACCESS_TOKEN the API serves only direct, un-proxied loopback clients; remote and proxied callers receive 503 unless an explicit unsafe override is set.
+- In-memory sliding-window limits apply per client (300/min overall, 30/min for model, media, research, agent, and provider-key calls), and repeated invalid tokens lock the client out with Retry-After.
+- Bearer comparison is byte-safe, list endpoints have bounded limits, and CORS methods and headers are explicit.
+- The container runs as an unprivileged user and trusts the platform proxy's forwarded scheme, so HTTPS-only checks and HSTS work behind Render; Dependabot watches pip, npm, Actions, and Docker.

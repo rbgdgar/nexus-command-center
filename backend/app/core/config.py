@@ -62,6 +62,12 @@ class Settings(BaseSettings):
     voice_model: str = "base"
     automation_enabled: bool = True
     access_token: str | None = None
+    allow_unauthenticated_remote: bool = False
+    rate_limit_enabled: bool = True
+    rate_limit_per_minute: int = 300
+    rate_limit_expensive_per_minute: int = 30
+    auth_failure_limit: int = 10
+    auth_failure_window_seconds: int = 300
     demo_mode: bool = False
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     serve_frontend: bool = False

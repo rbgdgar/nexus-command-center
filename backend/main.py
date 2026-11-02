@@ -57,6 +57,13 @@ from backend.app.knowledge import (
     initialize_project_knowledge,
     search_project_knowledge,
 )
+from backend.app.security.http_guard import (
+    EXPENSIVE_PREFIXES,
+    Limit,
+    SlidingWindowLimiter,
+    client_key,
+    is_direct_loopback,
+)
 from backend.app.security.runtime import (
     approval_manager,
     initialize_safety,
@@ -88,7 +95,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.22.0"
+APP_VERSION = "2.23.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -102,9 +109,12 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-NEXUS-Approval"],
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
+request_limiter = SlidingWindowLimiter()
+auth_failure_limiter = SlidingWindowLimiter()
 
 
 initialize_database()
@@ -146,26 +156,67 @@ async def require_api_access(request: Request, call_next):
         request.url.path.startswith("/api/runner/nodes/")
         and request.url.path.rsplit("/", 1)[-1] in {"poll", "result", "heartbeat", "screenshot"}
     )
-    protected = (
-        request.url.path.startswith("/api/")
-        and request.url.path != "/api/config"
-        and not runner_worker
-    )
-    if protected and settings.access_token:
+    path = request.url.path
+    is_api = path.startswith("/api/")
+    protected = is_api and path != "/api/config" and not runner_worker
+    peer_host = request.client.host if request.client else None
+    client = client_key(request.headers, peer_host)
+
+    if is_api and settings.rate_limit_enabled and request.method != "OPTIONS":
+        retry = auth_failure_limiter.retry_after(client, auth_failure_limit())
+        if not retry and request.method != "GET" and path.startswith(EXPENSIVE_PREFIXES):
+            retry = request_limiter.hit(
+                f"expensive:{client}",
+                Limit(settings.rate_limit_expensive_per_minute, 60),
+            )
+        if not retry:
+            retry = request_limiter.hit(
+                f"all:{client}", Limit(settings.rate_limit_per_minute, 60)
+            )
+        if retry:
+            log_event("rate_limited", path=path, retry_after=retry)
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many requests; slow down and retry later"},
+                headers={"Retry-After": str(retry)},
+            )
+
+    if protected and not settings.access_token:
+        if not (
+            settings.demo_mode
+            or settings.allow_unauthenticated_remote
+            or is_direct_loopback(request.headers, peer_host)
+        ):
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "detail": "NEXUS_ACCESS_TOKEN is not configured; remote API access is disabled"
+                },
+            )
+    elif protected:
         authorization = request.headers.get("authorization", "")
         scheme, _, supplied_token = authorization.partition(" ")
         valid = (
             scheme.lower() == "bearer"
             and bool(supplied_token)
-            and secrets.compare_digest(supplied_token, settings.access_token)
+            and secrets.compare_digest(
+                supplied_token.encode(), settings.access_token.encode()
+            )
         )
         if not valid:
+            if settings.rate_limit_enabled:
+                auth_failure_limiter.hit(client, auth_failure_limit())
+            log_event("authentication_failed", path=path)
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Valid NEXUS access token required"},
                 headers={"WWW-Authenticate": "Bearer"},
             )
     return await call_next(request)
+
+
+def auth_failure_limit() -> Limit:
+    return Limit(settings.auth_failure_limit, settings.auth_failure_window_seconds)
 
 
 @app.middleware("http")
@@ -517,7 +568,7 @@ async def generate_video(request: VideoGenerationRequest):
 
 
 @app.get("/api/media/jobs")
-async def media_jobs(limit: int = 50):
+async def media_jobs(limit: int = Query(50, ge=1, le=500)):
     return {"jobs": media_service.list_jobs(limit)}
 
 
@@ -876,7 +927,7 @@ async def refresh_project_index():
 
 
 @app.get("/api/projects/search")
-async def search_project(query: str = Query(min_length=2), limit: int = 5):
+async def search_project(query: str = Query(min_length=2, max_length=500), limit: int = Query(5, ge=1, le=50)):
     return {"results": search_project_knowledge(query, limit)}
 
 
@@ -900,7 +951,7 @@ async def decide_approval(approval_id: str, request: ApprovalDecision):
 
 
 @app.get("/api/audit")
-async def audit(limit: int = 100):
+async def audit(limit: int = Query(100, ge=1, le=500)):
     return {"records": approval_manager.list_audit(limit)}
 
 
@@ -1024,7 +1075,7 @@ async def agents():
 
 
 @app.get("/api/orchestration/plans")
-async def orchestration_plans(limit: int = 20):
+async def orchestration_plans(limit: int = Query(20, ge=1, le=200)):
     return {"plans": orchestration_service.list_plans(limit)}
 
 
@@ -1396,7 +1447,7 @@ async def run_automation(job_id: str):
 
 
 @app.get("/api/automations/history")
-async def automation_history(job_id: Optional[str] = None, limit: int = 100):
+async def automation_history(job_id: Optional[str] = None, limit: int = Query(100, ge=1, le=500)):
     return {"history": task_scheduler.history(job_id, limit)}
 
 
