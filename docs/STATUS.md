@@ -4,7 +4,7 @@ Last recorded: 2026-09-02
 
 ## Current release
 
-NEXUS is at V2.34.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next approved deploy:
+NEXUS is at V2.35.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next approved deploy:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
@@ -12,7 +12,7 @@ NEXUS is at V2.34.0 on `main`; the live Render deployment still reflects the lat
 - Verified tokenless walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
 - Verified full V2.21 demo: https://nexus-command-center-demo.onrender.com/
 - Static recruiter walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
-- Implementation baseline: V2.34 guest experience and navigation polish milestone
+- Implementation baseline: V2.35 public deployment milestone
 - Current implementation baseline: `79766ea` (`docs: synchronize v2.21 project documentation`)
 - Latest GitHub validation: passed — [Validate NEXUS run 33331909822](https://github.com/rbgdgar/nexus-command-center/actions/runs/33331909822)
 - Cloud Run deployment workflow: skipped; deployment remains intentionally gated
@@ -62,6 +62,7 @@ NEXUS is at V2.34.0 on `main`; the live Render deployment still reflects the lat
 - V2.32: FastAPI lifespan startup and isolated throwaway test storage.
 - V2.33: public chat mode with anonymous guests, private per-guest history, quotas, and a shared frontier pool.
 - V2.34: no-sign-up guest chat UI, date-grouped history, mobile drawer, select mode, and copy actions.
+- V2.35: public deployment guide, privacy and terms pages, hashed client addresses, and no access logging.
 
 ## Live verification evidence
 

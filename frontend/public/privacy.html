@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy · NEXUS public chat</title>
+    <style>
+      body { margin: 0; background: #131416; color: #e3e5e8; font: 15px/1.7 system-ui, -apple-system, "Segoe UI", sans-serif; }
+      main { max-width: 720px; margin: 0 auto; padding: 48px 20px 64px; }
+      h1 { font-size: 26px; font-weight: 600; }
+      h2 { margin-top: 32px; font-size: 18px; }
+      a { color: #7cc4ff; }
+      .muted { color: #8b919b; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p><a href="/">← Back to chat</a></p>
+      <h1>Privacy notice</h1>
+      <p class="muted">Applies to the free public NEXUS chat. Last updated November 2026.</p>
+
+      <h2>What this service is</h2>
+      <p>NEXUS public chat is a free, experimental AI chat with no sign-up. It is run by an
+        individual developer, not a company. Please do not share passwords, financial details,
+        health information, or other sensitive personal data in your messages.</p>
+
+      <h2>What is stored</h2>
+      <ul>
+        <li><strong>Your conversations</strong>: messages you send and the replies, so you can
+          return to them. They are linked to a random guest ID, not to your name or email.</li>
+        <li><strong>Guest ID</strong>: a random, signed token saved in your browser's local
+          storage. Clearing your browser data removes it, and you lose access to your history.</li>
+        <li><strong>Usage counters</strong>: daily message counts per guest and per network
+          address, used only to enforce fair-use limits. Network addresses are stored as keyed
+          hashes, not in readable form, and counters are deleted after about a week.</li>
+      </ul>
+      <p>There are no accounts, no advertising, no analytics trackers, and no cookies.</p>
+
+      <h2>Who processes your messages</h2>
+      <p>To generate replies, your messages are sent to the AI model provider you select (for
+        example Google Gemini, or a model reached through OpenRouter and its upstream provider).
+        Those providers process the content under their own terms and privacy policies, and
+        free model tiers may use submitted content to improve their services.</p>
+
+      <h2>How long data is kept</h2>
+      <p>Conversations are deleted automatically after 30 days without activity. You can delete
+        any conversation or message yourself at any time; deleted conversations are kept in
+        "Recently deleted" for up to 30 days before permanent removal, unless you purge them
+        sooner.</p>
+
+      <h2>Children</h2>
+      <p>The service is not intended for children under 13.</p>
+
+      <h2>Contact</h2>
+      <p>Questions or deletion requests can be raised through the project's
+        <a href="https://github.com/rbgdgar/nexus-command-center-showcase" rel="noopener noreferrer">GitHub repository</a>.</p>
+    </main>
+  </body>
+</html>

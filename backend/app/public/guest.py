@@ -28,6 +28,10 @@ class GuestSessions:
     def _signature(self, guest_id: str) -> str:
         return hmac.new(self._key, guest_id.encode(), hashlib.sha256).hexdigest()
 
+    def ip_subject(self, ip: str) -> str:
+        """Keyed hash of a client IP so quota rows never store raw addresses."""
+        return hmac.new(self._key, f"ip:{ip}".encode(), hashlib.sha256).hexdigest()[:32]
+
     def issue(self) -> tuple[str, str]:
         guest_id = uuid.uuid4().hex
         return guest_id, f"g_{guest_id}.{self._signature(guest_id)}"

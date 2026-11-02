@@ -5,11 +5,12 @@ SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. It includes persi
 project retrieval, approval-gated tools, integrations, specialist agents,
 push-to-talk voice, controlled automations, and retryable UI error handling.
 
-The current implementation baseline is V2.31.0: a chat-first interface with
+The current implementation baseline is V2.35.0: a chat-first interface with
 streaming markdown replies, a searchable model picker backed by the synced
 OpenRouter catalog (free and frontier models under a hard monthly spend cap),
-self-hosted OmniRoute, FreeLLMAPI, and AirLLM gateways, and hardened
-authentication, approvals, and file access.
+self-hosted OmniRoute, FreeLLMAPI, and AirLLM gateways, hardened authentication,
+approvals, and file access, and an optional free public chat mode for anonymous
+guests that runs as a separate, chat-only deployment.
 
 The V2.2 Operations Matrix reports which providers and services are ready,
 policy-blocked, or awaiting configuration instead of presenting every catalog
@@ -84,6 +85,10 @@ stores it in protected Media Studio storage rather than exposing a filesystem pa
 | V2.29 | Self-hosted gateways | OmniRoute and FreeLLMAPI providers with synced model lists |
 | V2.30 | AirLLM sidecar | Optional OpenAI-compatible AirLLM server for large models on a GPU machine |
 | V2.31 | Chat-first interface | Centered conversation, markdown replies, searchable model picker, and a collapsible workspace menu |
+| V2.32 | Runtime and test reliability | FastAPI lifespan startup and throwaway test storage |
+| V2.33 | Public guest mode | Anonymous chat-only service with per-guest history, quotas, and a shared frontier pool |
+| V2.34 | Guest experience | No-sign-up chat UI, date-grouped history, mobile drawer, select mode, and copy actions |
+| V2.35 | Public deployment | Deployment guide, privacy and terms pages, hashed network addresses, and no access logging |
 
 ## Live deployment and demo status
 
@@ -235,6 +240,16 @@ discovered tools available to NEXUS and its bounded specialist runs. The public
 OpenAI documentation MCP is configured by default. The official GitHub remote
 MCP can be enabled with a fine-grained token stored in `NEXUS_GITHUB_TOKEN`.
 Configuration and safety rules are documented in [`docs/MCP.md`](docs/MCP.md).
+
+## Free public chat
+
+The same code can run as a free, no-sign-up public chat by deploying a second
+service with `NEXUS_PUBLIC_MODE=true`. Visitors chat anonymously with every ready
+model, keep a private history that is deleted after 30 idle days, and have daily
+fair-use limits; frontier models draw on a capped monthly pool and fall back to
+free models when it is spent. The public service exposes only chat routes: tools,
+files, memory, approvals, the runner, and every operator page return 404 there.
+Setup, limits, and capacity notes are in [`docs/PUBLIC.md`](docs/PUBLIC.md).
 
 ## Interface
 

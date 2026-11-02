@@ -235,3 +235,9 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - On the public service the app starts a guest session automatically, shows only chat, hides operator tools, approvals, and system polling, and displays remaining daily messages plus a privacy notice.
 - Conversations are grouped by date (Pinned, Today, Yesterday, Previous 7 and 30 days, Older), and bulk selection controls appear only in an explicit select mode.
 - Assistant messages gain a copy action, guest suggestions fit a tool-less chat, and on small screens the sidebar becomes a slide-in drawer with a menu button.
+
+## V2.35 - Public deployment (completed)
+
+- docs/PUBLIC.md explains running the public chat as a separate Render service with its own database, keys, session secret, and frontier pool.
+- Plain-language privacy and terms pages ship with the frontend and are linked from the guest chat.
+- Public quota counters store keyed hashes instead of client addresses, and the container disables the web server access log.

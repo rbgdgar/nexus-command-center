@@ -109,7 +109,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.34.0"
+APP_VERSION = "2.35.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -573,7 +573,7 @@ async def start_guest_session(request: Request):
     peer_host = request.client.host if request.client else None
     ip = client_key(request.headers, peer_host)
     over = await asyncio.to_thread(
-        public_quota.consume, {f"session-ip:{ip}": settings.public_ip_daily_sessions}
+        public_quota.consume, {f"session-ip:{guest_sessions.ip_subject(ip)}": settings.public_ip_daily_sessions}
     )
     if over:
         raise HTTPException(status_code=429, detail="Too many new guest sessions today; try again tomorrow")
@@ -908,7 +908,7 @@ async def chat_stream(request: ChatRequest, http_request: Request):
         peer_host = http_request.client.host if http_request.client else None
         limits = {
             f"guest:{owner}": settings.public_guest_daily_messages,
-            f"ip:{client_key(http_request.headers, peer_host)}": settings.public_ip_daily_messages,
+            f"ip:{guest_sessions.ip_subject(client_key(http_request.headers, peer_host))}": settings.public_ip_daily_messages,
         }
         if uses_pool:
             limits[f"paid:{owner}"] = settings.public_guest_daily_paid_messages

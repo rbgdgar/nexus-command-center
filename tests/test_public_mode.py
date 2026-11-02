@@ -48,6 +48,13 @@ class GuestTokenTests(unittest.TestCase):
         self.assertIsNone(sessions.verify("not-a-token"))
         self.assertIsNone(sessions.verify(None))
 
+    def test_ip_subjects_are_keyed_hashes(self):
+        sessions = GuestSessions("secret-one")
+        subject = sessions.ip_subject("203.0.113.7")
+        self.assertNotIn("203.0.113.7", subject)
+        self.assertEqual(subject, sessions.ip_subject("203.0.113.7"))
+        self.assertNotEqual(subject, GuestSessions("secret-two").ip_subject("203.0.113.7"))
+
 
 class GuestPurgeTests(unittest.TestCase):
     def test_only_idle_guest_conversations_are_purged(self):
