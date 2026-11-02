@@ -4,7 +4,7 @@ Last recorded: 2026-09-02
 
 ## Current release
 
-NEXUS is at V2.26.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next approved deploy:
+NEXUS is at V2.27.0 on `main`; the live Render deployment still reflects the latest published V2.20 build until the next approved deploy:
 
 - Live URL: https://nexus-command-center-r3h8.onrender.com/
 - Repository: https://github.com/rbgdgar/nexus-command-center
@@ -12,7 +12,7 @@ NEXUS is at V2.26.0 on `main`; the live Render deployment still reflects the lat
 - Verified tokenless walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
 - Verified full V2.21 demo: https://nexus-command-center-demo.onrender.com/
 - Static recruiter walkthrough: https://rbgdgar.github.io/nexus-command-center-showcase/
-- Implementation baseline: V2.26 frontend architecture and routing milestone
+- Implementation baseline: V2.27 command palette and approvals inbox milestone
 - Current implementation baseline: `79766ea` (`docs: synchronize v2.21 project documentation`)
 - Latest GitHub validation: passed — [Validate NEXUS run 33331909822](https://github.com/rbgdgar/nexus-command-center/actions/runs/33331909822)
 - Cloud Run deployment workflow: skipped; deployment remains intentionally gated
@@ -54,6 +54,7 @@ NEXUS is at V2.26.0 on `main`; the live Render deployment still reflects the lat
 - V2.24: passphrase step-up for runner, messaging, Terraform, and privileged approvals, with atomic single-execution approval claims.
 - V2.25: server-sent-event chat streaming with live tool status, stop control, and pre-text provider fallback.
 - V2.26: routed, grouped navigation with modular pages, a shared API client, and TanStack Query for the live approvals badge.
+- V2.27: Ctrl+K command palette, an approvals inbox drawer, in-app dialogs with undo toasts, and keyboard accessibility.
 
 ## Live verification evidence
 

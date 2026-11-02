@@ -186,3 +186,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Every page has a real URL (for example /memory and /operations) with working back/forward, per-page titles, and aria-current; the backend serves the app shell for client routes while assets and /api paths still return 404.
 - Navigation is grouped into Chat, Workspace, Agents, and System, and the Activity link shows a pending-approval badge refreshed through TanStack Query every 15 seconds.
 - The PWA shell cache version is bumped so installed clients pick up the new shell.
+
+## V2.27 - Command palette and approvals inbox (completed)
+
+- Ctrl/Cmd+K opens a command palette for pages, recent conversations, new chat, and approvals with full keyboard navigation.
+- A workspace toolbar opens an approvals inbox drawer that shows each pending tool, its arguments, and the passphrase field where step-up applies.
+- All browser confirm and prompt dialogs are replaced by accessible in-app dialogs; moving a conversation to Recently deleted happens immediately with an Undo toast, while irreversible actions keep an explicit danger confirmation.
+- A skip link, visible focus outlines, and a global reduced-motion rule improve keyboard and motion accessibility.

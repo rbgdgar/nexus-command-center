@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LABEL_BY_PAGE, NAV_GROUPS, PATH_BY_PAGE, pageForPath } from "./navigation.js";
+import { useFeedback } from "./feedback.js";
+import ApprovalsDrawer from "./components/ApprovalsDrawer.jsx";
+import CommandPalette from "./components/CommandPalette.jsx";
 import { requestJson, streamJsonEvents, streamChat } from "./api/client.js";
 import AccessGate from "./components/AccessGate.jsx";
 import Metric from "./components/Metric.jsx";
@@ -52,6 +55,9 @@ function App() {
   const routedPage = pageForPath(location.pathname);
   const activePage = routedPage ?? "command";
   const queryClient = useQueryClient();
+  const { confirm, prompt, toast } = useFeedback();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [memories, setMemories] = useState([]);
   const [projects, setProjects] = useState([]);
   const [indexing, setIndexing] = useState(false);
@@ -193,7 +199,7 @@ function App() {
   }
 
   async function disconnectProvider(provider) {
-    if (!window.confirm(`Disconnect ${provider}? The UI-managed credential will be forgotten.`)) return;
+    if (!(await confirm({ title: `Disconnect ${provider}?`, message: "The UI-managed credential will be forgotten.", confirmLabel: "Disconnect", danger: true }))) return;
     await runPageLoad(`Disconnecting ${provider}`, async () => {
       await requestJson(`/api/provider-connections/${encodeURIComponent(provider)}`, { method: "DELETE" });
       await Promise.all([loadProviderConnections(), loadModels(), loadMedia(), loadOperations()]);
@@ -355,7 +361,7 @@ function App() {
   }
 
   async function disableRunner(node) {
-    if (!window.confirm(`Disable runner "${node.name}"? Its token will stop working.`)) return;
+    if (!(await confirm({ title: `Disable runner "${node.name}"?`, message: "Its token will stop working immediately.", confirmLabel: "Disable runner", danger: true }))) return;
     await runPageLoad("Disabling local runner", async () => {
       await requestJson(`/api/runner/nodes/${node.id}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -410,6 +416,17 @@ function App() {
     if (page === activePage) loadPage(page);
     else navigate(PATH_BY_PAGE[page]);
   }
+
+  useEffect(() => {
+    function onKeyDown(event) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((current) => !current);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const visitedPathRef = useRef(location.pathname);
   useEffect(() => {
@@ -518,6 +535,7 @@ function App() {
       });
       await Promise.all([loadSafety(), loadProjects()]);
       await queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      toast(approved ? "Approval granted" : "Request denied", { tone: approved ? "success" : "" });
     });
   }
 
@@ -535,7 +553,7 @@ function App() {
   }
 
   async function deleteMemory(memory) {
-    if (!window.confirm(`Forget memory "${memory.key}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Forget memory "${memory.key}"?`, message: "This cannot be undone.", confirmLabel: "Forget", danger: true }))) return;
     await runPageLoad("Forgetting memory", async () => {
       await requestJson(`/api/memories/${memory.id}`, { method: "DELETE" });
       await loadMemories();
@@ -589,12 +607,20 @@ function App() {
   }
 
   async function deleteConversation(conversation) {
-    if (!window.confirm(`Move conversation "${conversation.title}" to Recently deleted? It can be restored for 30 days.`)) return;
     await runPageLoad("Deleting conversation", async () => {
       await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, { method: "DELETE" });
       await loadConversations();
       clearConversationSelection();
       if (conversation.id === conversationId) newConversation();
+    });
+    toast(`Moved "${conversation.title}" to Recently deleted`, {
+      action: {
+        label: "Undo",
+        onClick: () => void runPageLoad("Restoring conversation", async () => {
+          await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/restore`, { method: "POST" });
+          await loadConversations();
+        }),
+      },
     });
   }
 
@@ -609,7 +635,7 @@ function App() {
   }
 
   async function purgeConversation(conversation) {
-    if (!window.confirm(`Permanently purge conversation "${conversation.title}" and all messages? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Permanently purge "${conversation.title}"?`, message: "All of its messages will be deleted. This cannot be undone.", confirmLabel: "Purge", danger: true }))) return;
     await runPageLoad("Purging conversation", async () => {
       await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/purge`, { method: "DELETE" });
       setConversations((current) => current.filter((item) => item.id !== conversation.id));
@@ -671,7 +697,7 @@ function App() {
   }
 
   async function bulkArchiveConversations(conversations) {
-    if (!window.confirm(`Archive ${conversations.length} conversation${conversations.length === 1 ? "" : "s"}?`)) return;
+    if (!(await confirm({ title: `Archive ${conversations.length} conversation${conversations.length === 1 ? "" : "s"}?`, confirmLabel: "Archive" }))) return;
     await bulkConversationAction("Archiving conversations", conversations, (conversation) => patchConversationWithoutLoading(conversation, { archived: true }));
   }
 
@@ -684,17 +710,17 @@ function App() {
   }
 
   async function bulkDeleteConversations(conversations) {
-    if (!window.confirm(`Move ${conversations.length} conversation${conversations.length === 1 ? "" : "s"} to Recently deleted?`)) return;
+    if (!(await confirm({ title: `Move ${conversations.length} conversation${conversations.length === 1 ? "" : "s"} to Recently deleted?`, message: "They can be restored for 30 days.", confirmLabel: "Move to Recently deleted" }))) return;
     await bulkConversationAction("Deleting conversations", conversations, trashConversationWithoutLoading);
   }
 
   async function bulkPurgeConversations(conversations) {
-    if (!window.confirm(`Permanently purge ${conversations.length} conversation${conversations.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Permanently purge ${conversations.length} conversation${conversations.length === 1 ? "" : "s"}?`, message: "This cannot be undone.", confirmLabel: "Purge", danger: true }))) return;
     await bulkConversationAction("Purging conversations", conversations, purgeConversationWithoutLoading);
   }
 
-  function renameConversation(conversation) {
-    const title = window.prompt("Rename conversation", conversation.title)?.trim();
+  async function renameConversation(conversation) {
+    const title = (await prompt({ title: "Rename conversation", label: "Title", defaultValue: conversation.title, maxLength: 100 }))?.trim();
     if (!title || title === conversation.title) return;
     void updateConversation(conversation, { title });
   }
@@ -785,7 +811,8 @@ function App() {
   }
 
   async function deleteChatMessage(item) {
-    if (!conversationId || !item.id || !window.confirm("Delete this chat message? This cannot be undone.")) return;
+    if (!conversationId || !item.id) return;
+    if (!(await confirm({ title: "Delete this chat message?", message: "This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
     await runPageLoad("Deleting chat message", async () => {
       await requestJson(`/api/conversations/${encodeURIComponent(conversationId)}/messages/${item.id}`, { method: "DELETE" });
       setMessages((current) => current.filter((messageItem) => messageItem.id !== item.id));
@@ -935,6 +962,7 @@ function App() {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <aside
         className={sidebarCompact ? "sidebar sidebar-compact" : "sidebar"}
         style={{ "--sidebar-width": `${sidebarWidth}px` }}
@@ -1207,7 +1235,43 @@ function App() {
         {authRequired && <button className="sign-out" onClick={signOut}>Sign out</button>}
       </aside>
 
-      <main className="main">
+      <main className="main" id="main-content" tabIndex={-1}>
+        <div className="workspace-toolbar">
+          <button className="toolbar-button" onClick={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K">
+            <span>Search & commands</span><kbd>Ctrl K</kbd>
+          </button>
+          <button
+            className={pendingApprovalCount ? "toolbar-button attention" : "toolbar-button"}
+            onClick={() => setApprovalsOpen(true)}
+            aria-label={`Approvals, ${pendingApprovalCount} pending`}
+          >
+            <span>Approvals</span>
+            {pendingApprovalCount > 0 && <span className="nav-badge">{pendingApprovalCount}</span>}
+          </button>
+        </div>
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          commands={[
+            { id: "new-chat", group: "Action", label: "New chat", run: () => { newConversation(); openPage("command"); } },
+            { id: "approvals", group: "Action", label: "Review pending approvals", hint: pendingApprovalCount ? `${pendingApprovalCount} pending` : "", run: () => setApprovalsOpen(true) },
+            ...NAV_GROUPS.flatMap((group) => group.items.map((item) => ({
+              id: `page-${item.id}`, group: group.label, label: item.label, run: () => openPage(item.id),
+            }))),
+            ...conversations.filter((item) => !item.deleted_at).slice(0, 50).map((item) => ({
+              id: `conversation-${item.id}`, group: "Conversation", label: item.title,
+              run: () => { openPage("command"); void loadConversation(item.id); },
+            })),
+          ]}
+        />
+        <ApprovalsDrawer
+          open={approvalsOpen}
+          onClose={() => setApprovalsOpen(false)}
+          approvals={pendingApprovals.data?.approvals || []}
+          loading={pendingApprovals.isLoading}
+          onDecide={decideApproval}
+          onOpenActivity={() => openPage("activity")}
+        />
         {!networkOnline && <section className="app-status error" aria-live="polite">Device offline. The installed NEXUS shell remains available and will reconnect automatically.</section>}
         {(initialLoading || pageLoading || appError) && (
           <section className={appError ? "app-status error" : "app-status loading"} aria-live="polite">

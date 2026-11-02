@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { requestJson } from "../api/client.js";
+import { useFeedback } from "../feedback.js";
 
 function ContactsPage({ data, onRefresh, onError }) {
+  const { confirm } = useFeedback();
   const [selected, setSelected] = useState("");
   const [preview, setPreview] = useState(null);
 
@@ -34,7 +36,8 @@ function ContactsPage({ data, onRefresh, onError }) {
     } catch (error) { onError("Unable to request delivery approval", error); }
   }
   async function optOut() {
-    if (!selected || !window.confirm("Opt this contact out? Future sends will be blocked.")) return;
+    if (!selected) return;
+    if (!(await confirm({ title: "Opt this contact out?", message: "Future sends to this contact will be blocked.", confirmLabel: "Opt out", danger: true }))) return;
     try { await requestJson(`/api/contacts/${selected}/opt-out`, { method: "POST" }); setSelected(""); await onRefresh(); } catch (error) { onError("Unable to opt out contact", error); }
   }
   return <>
