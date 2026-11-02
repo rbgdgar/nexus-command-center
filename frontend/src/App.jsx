@@ -53,6 +53,44 @@ async function streamJsonEvents(path, onEvent) {
   }
 }
 
+async function streamChat(body, { onEvent, signal }) {
+  const headers = new Headers({ "Content-Type": "application/json", Accept: "text/event-stream" });
+  const accessToken = window.sessionStorage.getItem("nexus_access_token");
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  const response = await fetch(`${API}/api/chat/stream`, {
+    method: "POST", headers, body: JSON.stringify(body), signal, cache: "no-store",
+  });
+  if (!response.ok || !response.body) {
+    let detail = `Request failed (${response.status})`;
+    try { detail = (await response.json()).detail || detail; } catch { /* non-JSON error */ }
+    if (Array.isArray(detail)) detail = detail.map((item) => item.msg).join("; ");
+    throw new Error(detail);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    const frames = buffer.split(/\r?\n\r?\n/);
+    buffer = frames.pop() || "";
+    for (const frame of frames) {
+      const lines = frame.split(/\r?\n/);
+      const event = lines.find((line) => line.startsWith("event: "))?.slice(7);
+      const data = lines.filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
+      if (event && data) onEvent(event, JSON.parse(data));
+    }
+    if (done) break;
+  }
+}
+
+const TOOL_STATE_LABELS = {
+  executed: "done",
+  approval_required: "waiting for approval",
+  blocked: "blocked",
+  error: "failed",
+};
+
 async function requestMedia(path) {
   const headers = new Headers();
   const accessToken = window.sessionStorage.getItem("nexus_access_token");
@@ -112,6 +150,7 @@ function App() {
   const [automations, setAutomations] = useState([]);
   const [automationHistory, setAutomationHistory] = useState([]);
   const recorderRef = useRef(null);
+  const chatAbortRef = useRef(null);
   const chunksRef = useRef([]);
   const cancelRecordingRef = useRef(false);
   const [memoryForm, setMemoryForm] = useState({
@@ -700,65 +739,81 @@ function App() {
     const text = typeof transcribedMessage === "string" ? transcribedMessage : message;
     if (!text.trim() || loading) return;
 
-    const pendingId = `pending-${Date.now()}`;
-    const userMessage = {
-      id: pendingId,
-      role: "user",
-      content: text,
-    };
-
+    const stamp = Date.now();
+    const pendingId = `pending-${stamp}`;
+    const streamId = `stream-${stamp}`;
     setMessages((current) => [
       ...current,
-      userMessage,
+      { id: pendingId, role: "user", content: text },
+      { id: streamId, role: "assistant", content: "", streaming: true, tools: [] },
     ]);
-
-    const outgoingMessage = text;
-
     setMessage("");
     setLoading(true);
     setAppError("");
 
+    const updateStream = (change) => setMessages((current) => current.map(
+      (item) => item.id === streamId ? { ...item, ...change(item) } : item,
+    ));
+    const controller = new AbortController();
+    chatAbortRef.current = controller;
+    let finished = false;
+
     try {
       const [provider, ...modelParts] = selectedModel.split(":");
-      const data = await requestJson("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+      await streamChat({
+        message: text,
+        conversation_id: conversationId,
+        provider: provider || undefined,
+        model: modelParts.join(":") || undefined,
+      }, {
+        signal: controller.signal,
+        onEvent: (event, data) => {
+          if (event === "start") {
+            setConversationId(data.conversation_id);
+          } else if (event === "delta") {
+            updateStream((item) => ({ content: item.content + data.text }));
+          } else if (event === "tool") {
+            updateStream((item) => ({ tools: [...item.tools, { name: data.name, state: data.state }] }));
+          } else if (event === "done") {
+            finished = true;
+            setConversationId(data.conversation_id);
+            setMessages((current) => [
+              ...current.filter((item) => item.id !== pendingId && item.id !== streamId),
+              data.user_message,
+              { ...data.assistant_message, model: `${data.provider} • ${data.model}` },
+            ]);
+            if (voicePlayback && "speechSynthesis" in window) {
+              window.speechSynthesis.speak(new SpeechSynthesisUtterance(data.response));
+            }
+          } else if (event === "error") {
+            throw new Error(data.detail);
+          }
         },
-        body: JSON.stringify({
-          message: outgoingMessage,
-          conversation_id: conversationId,
-          provider: provider || undefined,
-          model: modelParts.join(":") || undefined,
-        }),
       });
-
-      setConversationId(data.conversation_id);
-
-      setMessages((current) => [
-        ...current.filter((item) => item.id !== pendingId),
-        data.user_message,
-        { ...data.assistant_message, model: `${data.provider} • ${data.model}` },
-      ]);
-
-      if (voicePlayback && "speechSynthesis" in window) {
-        window.speechSynthesis.speak(new SpeechSynthesisUtterance(data.response));
-      }
-
+      if (!finished) throw new Error("The response stream ended early");
       await loadConversations();
     } catch (error) {
-      setMessages((current) => [
-        ...current,
-        {
-          role: "assistant",
+      if (error.name === "AbortError") {
+        updateStream((item) => ({
+          streaming: false,
+          stopped: true,
+          content: item.content || "Generation stopped.",
+        }));
+      } else {
+        updateStream(() => ({
+          streaming: false,
           content: `Unable to complete the request: ${error.message}`,
-        },
-      ]);
-
-      showError("Chat request failed", error);
+        }));
+        showError("Chat request failed", error);
+      }
     } finally {
+      chatAbortRef.current = null;
       setLoading(false);
     }
+  }
+
+  function stopGenerating() {
+    chatAbortRef.current?.abort();
   }
 
   function replaceChatMessage(updated) {
@@ -1401,17 +1456,6 @@ function App() {
               ))
             )}
 
-            {loading && (
-              <div className="chat-message assistant-message">
-                <span className="message-role">
-                  NEXUS
-                </span>
-
-                <div className="message-content">
-                  Thinking...
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="input-area">
@@ -1430,12 +1474,11 @@ function App() {
               placeholder="Ask NEXUS anything..."
             />
 
-            <button
-              onClick={sendMessage}
-              disabled={loading}
-            >
-              {loading ? "..." : "Send"}
-            </button>
+            {loading ? (
+              <button className="stop-button" onClick={stopGenerating} aria-label="Stop generating">Stop</button>
+            ) : (
+              <button onClick={() => sendMessage()}>Send</button>
+            )}
           </div>
 
           {recording && <button className="cancel-recording" onClick={() => stopRecording(true)}>Cancel recording</button>}
@@ -1539,9 +1582,20 @@ function ChatMessage({ item, models, project, onDelete, onPin, onProject, onInte
         {!isUser && item.model ? ` • ${item.model}` : ""}
       </span>
 
-      <div className="message-content">
-        {item.content}
+      {item.tools?.length > 0 && (
+        <ul className="tool-activity" aria-label="Tool activity">
+          {item.tools.map((tool, index) => (
+            <li key={`${tool.name}-${index}`} className={`tool-chip tool-${tool.state}`}>
+              {tool.name.replaceAll("_", " ")} · {TOOL_STATE_LABELS[tool.state] || tool.state}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="message-content" aria-live={item.streaming ? "polite" : undefined} aria-busy={item.streaming || undefined}>
+        {item.content || (item.streaming ? <span className="typing-indicator">Thinking</span> : null)}
+        {item.streaming && item.content && <span className="stream-cursor" aria-hidden="true" />}
       </div>
+      {item.stopped && <p className="hint">Stopped before completion; this partial reply was not saved.</p>}
       {persisted && <div className="message-actions">
         <button onClick={() => void onDelete(item)}>Delete</button>
         <button onClick={() => void onPin(item)} disabled={actions.has("pinned")}>{actions.has("pinned") ? "Pinned" : "Pin"}</button>

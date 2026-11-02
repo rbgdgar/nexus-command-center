@@ -1559,3 +1559,61 @@ textarea:focus {
 .approval-passphrase input {
   width: 100%;
 }
+
+.tool-activity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-chip {
+  padding: 2px 8px;
+  border: 1px solid rgba(120, 180, 255, 0.35);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+.tool-chip.tool-approval_required {
+  border-color: #d6a447;
+  color: #f0c46a;
+}
+
+.tool-chip.tool-blocked,
+.tool-chip.tool-error {
+  border-color: #b85a5a;
+  color: #e88;
+}
+
+.stream-cursor {
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  animation: stream-blink 1s steps(2, start) infinite;
+}
+
+.typing-indicator::after {
+  content: "…";
+  animation: stream-blink 1s steps(2, start) infinite;
+}
+
+@keyframes stream-blink {
+  to { visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stream-cursor,
+  .typing-indicator::after {
+    animation: none;
+  }
+}
+
+.stop-button {
+  background: #6b2f35;
+}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 from urllib.parse import quote
 
@@ -8,6 +9,8 @@ import httpx
 from backend.app.models.provider import (
     ChatModelResponse,
     ChatToolCall,
+    DeltaCallback,
+    iter_sse_data,
     tool_declarations,
 )
 
@@ -51,6 +54,54 @@ class GeminiModel:
                 )
         response.raise_for_status()
         return self._parse(response.json())
+
+    async def chat_stream(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[object],
+        on_delta: DeltaCallback,
+    ) -> ChatModelResponse:
+        payload = self._payload(messages, tools)
+        endpoint = (
+            f"{self.base_url}/models/{quote(self.model, safe='')}:streamGenerateContent?alt=sse"
+        )
+        if self.client:
+            return await self._consume_stream(self.client, endpoint, payload, on_delta)
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            return await self._consume_stream(client, endpoint, payload, on_delta)
+
+    async def _consume_stream(self, client, endpoint, payload, on_delta):
+        text: list[str] = []
+        calls: list[ChatToolCall] = []
+        received = False
+        block_reason = None
+        async with client.stream(
+            "POST", endpoint, headers={"x-goog-api-key": self.api_key}, json=payload
+        ) as response:
+            response.raise_for_status()
+            async for data in iter_sse_data(response):
+                try:
+                    chunk = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                feedback = chunk.get("promptFeedback") or {}
+                block_reason = feedback.get("blockReason") or block_reason
+                for candidate in chunk.get("candidates") or []:
+                    received = True
+                    for part in (candidate.get("content") or {}).get("parts") or []:
+                        if part.get("text"):
+                            text.append(part["text"])
+                            await on_delta(part["text"])
+                        if "functionCall" in part:
+                            calls.append(ChatToolCall(
+                                name=part["functionCall"]["name"],
+                                arguments=part["functionCall"].get("args", {}),
+                            ))
+        if not received:
+            raise RuntimeError(
+                f"Gemini returned no response: {block_reason or 'unknown reason'}"
+            )
+        return ChatModelResponse(content="".join(text), tool_calls=calls)
 
     @staticmethod
     def _payload(messages: list[dict[str, Any]], tools: list[object]) -> dict[str, Any]:

@@ -4,7 +4,17 @@ import inspect
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import UnionType
-from typing import Any, Protocol, Union, get_args, get_origin, get_type_hints
+from typing import (
+    Any,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Protocol,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 
 @dataclass
@@ -28,6 +38,38 @@ class ChatModel(Protocol):
         messages: list[dict[str, Any]],
         tools: list[object],
     ) -> ChatModelResponse: ...
+
+
+DeltaCallback = Callable[[str], Awaitable[None]]
+
+
+async def stream_model_chat(
+    client: object,
+    messages: list[dict[str, Any]],
+    tools: list[object],
+    on_delta: DeltaCallback,
+) -> ChatModelResponse:
+    """Use a provider's ``chat_stream`` when it has one; otherwise emit the whole reply once."""
+    chat_stream = getattr(client, "chat_stream", None)
+    if chat_stream is not None:
+        return await chat_stream(messages, tools, on_delta)
+    response = await client.chat(messages, tools)
+    if response.content:
+        await on_delta(response.content)
+    return response
+
+
+async def iter_sse_data(response) -> AsyncIterator[str]:
+    """Yield the ``data:`` payloads of a server-sent-events HTTP response."""
+    buffer: list[str] = []
+    async for line in response.aiter_lines():
+        if line.startswith("data:"):
+            buffer.append(line[5:].lstrip())
+        elif not line.strip() and buffer:
+            yield "\n".join(buffer)
+            buffer = []
+    if buffer:
+        yield "\n".join(buffer)
 
 
 def tool_declarations(tools: list[object]) -> list[dict[str, Any]]:

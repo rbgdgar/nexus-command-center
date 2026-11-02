@@ -172,3 +172,10 @@ gate in `AGENTS.md`, one dedicated commit, and a GitHub push before work continu
 - Token-protected deployments refuse step-up approvals until a passphrase of 12+ characters that differs from the access token is configured; five wrong attempts pause step-up for 15 minutes.
 - Approval cards prompt for the passphrase without storing it, and the public config exposes only whether step-up is enforced and ready.
 - Approvals are claimed atomically before execution, so concurrent decisions cannot run the same action twice.
+
+## V2.25 - Streaming chat (completed)
+
+- POST /api/chat/stream sends start, text delta, metadata-only tool, done, and safe error events; the existing /api/chat contract is unchanged.
+- Gemini and OpenAI-compatible providers stream natively; other providers emit their complete reply as one delta, and fallback switches providers only before any text has been sent.
+- The chat shows text as it arrives, tool chips (done, waiting for approval, blocked, failed), and a Stop button; stopping or failing cancels generation, persists nothing, and removes an empty new conversation.
+- Chat messages are bounded to 20,000 characters on both chat endpoints.

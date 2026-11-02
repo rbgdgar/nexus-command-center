@@ -10,6 +10,8 @@ import httpx
 from backend.app.models.provider import (
     ChatModelResponse,
     ChatToolCall,
+    DeltaCallback,
+    iter_sse_data,
     tool_declarations,
 )
 
@@ -56,11 +58,7 @@ class OpenAICompatibleModel:
         self.headers = headers or {}
         self.client = client
 
-    async def chat(
-        self,
-        messages: list[dict[str, Any]],
-        tools: list[object],
-    ) -> ChatModelResponse:
+    def _request(self, messages, tools, stream=False):
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": self._messages(messages),
@@ -70,10 +68,19 @@ class OpenAICompatibleModel:
                 {"type": "function", "function": _lower_schema_types(declaration)}
                 for declaration in tool_declarations(tools)
             ]
+        if stream:
+            payload["stream"] = True
         headers = {"Content-Type": "application/json", **self.headers}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        endpoint = f"{self.base_url}/chat/completions"
+        return f"{self.base_url}/chat/completions", headers, payload
+
+    async def chat(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[object],
+    ) -> ChatModelResponse:
+        endpoint, headers, payload = self._request(messages, tools)
         if self.client:
             response = await self.client.post(endpoint, headers=headers, json=payload)
         else:
@@ -81,6 +88,55 @@ class OpenAICompatibleModel:
                 response = await client.post(endpoint, headers=headers, json=payload)
         response.raise_for_status()
         return self._parse(response.json())
+
+    async def chat_stream(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[object],
+        on_delta: DeltaCallback,
+    ) -> ChatModelResponse:
+        endpoint, headers, payload = self._request(messages, tools, stream=True)
+        if self.client:
+            return await self._consume_stream(self.client, endpoint, headers, payload, on_delta)
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            return await self._consume_stream(client, endpoint, headers, payload, on_delta)
+
+    async def _consume_stream(self, client, endpoint, headers, payload, on_delta):
+        content: list[str] = []
+        calls: dict[int, dict[str, str]] = {}
+        async with client.stream("POST", endpoint, headers=headers, json=payload) as response:
+            response.raise_for_status()
+            async for data in iter_sse_data(response):
+                if data.strip() == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                for choice in chunk.get("choices") or []:
+                    delta = choice.get("delta") or {}
+                    text = delta.get("content")
+                    if isinstance(text, str) and text:
+                        content.append(text)
+                        await on_delta(text)
+                    for call in delta.get("tool_calls") or []:
+                        slot = calls.setdefault(
+                            int(call.get("index", 0)), {"name": "", "arguments": ""}
+                        )
+                        function = call.get("function") or {}
+                        slot["name"] += function.get("name") or ""
+                        slot["arguments"] += function.get("arguments") or ""
+        tool_calls = []
+        for _, call in sorted(calls.items()):
+            try:
+                arguments = json.loads(call["arguments"] or "{}")
+            except json.JSONDecodeError:
+                arguments = {}
+            tool_calls.append(ChatToolCall(
+                name=call["name"],
+                arguments=arguments if isinstance(arguments, dict) else {},
+            ))
+        return ChatModelResponse(content="".join(content), tool_calls=tool_calls)
 
     @staticmethod
     def _messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:

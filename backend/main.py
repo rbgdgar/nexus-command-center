@@ -96,7 +96,7 @@ from backend.app.intent_routing import preview_intent_route
 
 
 settings = get_settings()
-APP_VERSION = "2.24.0"
+APP_VERSION = "2.25.0"
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 app = FastAPI(
@@ -263,8 +263,11 @@ task_scheduler.initialize()
 model_registry = ModelRegistry(settings)
 
 
+MAX_CHAT_MESSAGE_CHARS = 20_000
+
+
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=MAX_CHAT_MESSAGE_CHARS)
     conversation_id: Optional[str] = None
     provider: Optional[str] = None
     model: Optional[str] = None
@@ -686,6 +689,99 @@ async def chat(request: ChatRequest):
         "user_message": user_message,
         "assistant_message": assistant_message,
     }
+
+
+def _model_label(model_client) -> tuple[str, str]:
+    return (
+        getattr(model_client, "active_provider", model_client.provider_name),
+        getattr(model_client, "active_model", model_client.model),
+    )
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+@app.post("/api/chat/stream")
+async def chat_stream(request: ChatRequest):
+    """Stream a chat reply as server-sent events.
+
+    Events: ``start`` (conversation id), ``delta`` (text), ``tool`` (tool name and
+    state only), ``done`` (persisted messages), ``error`` (safe message). Closing
+    the connection cancels generation and nothing is persisted.
+    """
+    try:
+        model_client = model_registry.routed(request.provider, request.model)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    conversation_id = request.conversation_id
+    created_new = not conversation_id or not conversation_exists(conversation_id)
+    if created_new:
+        conversation_id = create_conversation(title=request.message[:60])
+    history = get_messages(conversation_id, limit=20)
+    queue: asyncio.Queue = asyncio.Queue()
+    completed = False
+
+    async def on_event(event: dict):
+        await queue.put(event)
+
+    async def produce():
+        try:
+            response = await NexusAgent(model_client=model_client).run(
+                request.message,
+                history=history,
+                relevant_memories=search_memory(request.message, limit=5),
+                on_event=on_event,
+            )
+            user_message = add_message(conversation_id, "user", request.message)
+            assistant_message = add_message(conversation_id, "assistant", response)
+            nonlocal completed
+            completed = True
+            provider, model = _model_label(model_client)
+            await queue.put({
+                "type": "done",
+                "conversation_id": conversation_id,
+                "response": response,
+                "provider": provider,
+                "model": model,
+                "user_message": user_message,
+                "assistant_message": assistant_message,
+            })
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            log_event("chat_stream_failure", error=error.__class__.__name__)
+            await queue.put({
+                "type": "error",
+                "detail": "The model request failed; try again or choose another model",
+            })
+
+    async def stream():
+        task = asyncio.create_task(produce())
+        try:
+            yield "retry: 3000\n\n"
+            yield _sse("start", {"conversation_id": conversation_id})
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                kind = event.pop("type")
+                yield _sse(kind, event)
+                if kind in {"done", "error"}:
+                    break
+        finally:
+            if not task.done():
+                task.cancel()
+                log_event("chat_stream_cancelled", conversation_id=conversation_id)
+            if created_new and not completed and not get_messages(conversation_id, limit=1):
+                delete_conversation(conversation_id)
+
+    return StreamingResponse(
+        stream(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/conversations")

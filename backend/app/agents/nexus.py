@@ -1,3 +1,6 @@
+from typing import Awaitable, Callable
+
+from backend.app.models.provider import stream_model_chat
 from backend.app.tools.system_tools import (
     get_system_info,
     get_cpu_usage,
@@ -181,7 +184,10 @@ class NexusAgent:
         history: list[dict] | None = None,
         relevant_memories: list[dict] | None = None,
         specialist_instruction: str | None = None,
+        on_event: Callable[[dict], Awaitable[None]] | None = None,
     ) -> str:
+        """Run the tool loop. ``on_event`` receives streamed text deltas and
+        metadata-only tool events (names and states, never tool output)."""
         log_event("agent_request", history_count=len(history or []), memory_count=len(relevant_memories or []))
         messages = [
             {
@@ -233,10 +239,15 @@ class NexusAgent:
         max_iterations = 8
 
         for _ in range(max_iterations):
+            tools = [] if self.provider_name == "llama_cpp" else self.tools
             try:
-                response = await self.client.chat(
-                    messages, [] if self.provider_name == "llama_cpp" else self.tools
-                )
+                if on_event is None:
+                    response = await self.client.chat(messages, tools)
+                else:
+                    async def emit_delta(text: str):
+                        await on_event({"type": "delta", "text": text})
+
+                    response = await stream_model_chat(self.client, messages, tools, emit_delta)
             except Exception as error:
                 log_event("model_failure", provider=self.provider_name, model=self.model, error=str(error))
                 raise
@@ -291,6 +302,17 @@ class NexusAgent:
                         "error": str(error),
                         "tool": function_name,
                     }
+
+                if on_event is not None:
+                    state = result.get("state") if isinstance(result, dict) else None
+                    if isinstance(result, dict) and "error" in result and not state:
+                        state = "error"
+                    await on_event({
+                        "type": "tool",
+                        "name": function_name,
+                        "state": state or "executed",
+                        "approval_id": result.get("approval_id") if isinstance(result, dict) else None,
+                    })
 
                 messages.append(
                     {
