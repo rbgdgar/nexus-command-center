@@ -60,16 +60,16 @@ function App() {
   const [theme, setTheme] = useState(() => {
     try {
       const stored = window.localStorage.getItem("nexus_theme");
-      return stored === "light" || stored === "dark" ? stored : "system";
+      return stored === "light" ? "light" : "dark";
     } catch {
-      return "system";
+      return "dark";
     }
   });
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === "system") delete root.dataset.theme;
-    else root.dataset.theme = theme;
+    if (theme === "light") root.dataset.theme = "light";
+    else delete root.dataset.theme;
   }, [theme]);
   const [selectedConversationIds, setSelectedConversationIds] = useState(() => new Set());
   const [conversationSearch, setConversationSearch] = useState("");
@@ -659,10 +659,10 @@ function App() {
   }
 
   function cycleTheme() {
-    const next = { system: "light", light: "dark", dark: "system" }[theme] || "system";
+    const next = theme === "light" ? "dark" : "light";
     setTheme(next);
     try {
-      if (next === "system") window.localStorage.removeItem("nexus_theme");
+      if (next === "dark") window.localStorage.removeItem("nexus_theme");
       else window.localStorage.setItem("nexus_theme", next);
     } catch {
       // Storage can be unavailable in private windows; the choice still applies this session.
@@ -1366,10 +1366,10 @@ function App() {
               type="button"
               className="icon-button theme-toggle"
               onClick={cycleTheme}
-              aria-label={`Theme: ${theme}. Switch theme`}
-              title={`Theme: ${theme}`}
+              aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+              title={theme === "light" ? "Dark theme" : "Light theme"}
             >
-              <Icon name={theme === "light" ? "sun" : theme === "dark" ? "moon" : "system"} size={16} />
+              <Icon name={theme === "light" ? "moon" : "sun"} size={16} />
             </button>
             {authRequired && <button className="sign-out" onClick={signOut}>Sign out</button>}
           </div>

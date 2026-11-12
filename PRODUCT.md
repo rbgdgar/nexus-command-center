@@ -38,7 +38,8 @@ Local-first and approval-gated by design. Every write or privileged action passe
 ## Brand Commitments
 
 - Name: NEXUS (all caps), subtitle "Personal AI OS". Existing mark: frontend/public/nexus-icon.svg, favicon.svg.
-- Visual identity is open for replacement (full redesign confirmed 2026-11-12).
+
+- Visual direction pinned by the user on 2026-11-12, replacing the earlier metaphor-led designs: a bold, dark, modern tech look in the vein of Linear, Vercel, and Raycast. User feedback on the previous round: "Too plain / not bold enough", "Concept feels gimmicky", "Looks like it was behind time". No retro or physical-object metaphors.
 
 ## Evidence on Hand
 
