@@ -3,7 +3,6 @@ function ProjectsPage({ projects, indexing, onIndex }) {
     <>
       <header className="header">
         <div>
-          <p className="eyebrow">LOCAL KNOWLEDGE</p>
           <h2>Projects</h2>
           <p className="description">Approved repositories available for local retrieval.</p>
         </div>

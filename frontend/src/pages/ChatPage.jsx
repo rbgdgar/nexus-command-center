@@ -1,19 +1,20 @@
 import { useEffect, useRef } from "react";
 import ChatMessage from "../components/ChatMessage.jsx";
 import ModelPicker from "../components/ModelPicker.jsx";
+import Icon from "../components/Icon.jsx";
 
 const SUGGESTIONS = [
-  { title: "Summarize my project", prompt: "Give me a short overview of the project in my approved root and its main components." },
-  { title: "Check repository status", prompt: "What is the current git status and what changed recently?" },
-  { title: "Plan a feature", prompt: "Help me plan a new feature step by step. Ask me what it should do first." },
-  { title: "Explain a concept", prompt: "Explain retrieval-augmented generation simply, with a small example." },
+  { shelf: "Projects", title: "Summarize my project", prompt: "Give me a short overview of the project in my approved root and its main components." },
+  { shelf: "Repository", title: "Check repository status", prompt: "What is the current git status and what changed recently?" },
+  { shelf: "Planning", title: "Plan a feature", prompt: "Help me plan a new feature step by step. Ask me what it should do first." },
+  { shelf: "Concepts", title: "Explain a concept", prompt: "Explain retrieval-augmented generation simply, with a small example." },
 ];
 
 const PUBLIC_SUGGESTIONS = [
-  { title: "Write something", prompt: "Write a friendly, concise email asking my team to move Friday's meeting to Monday." },
-  { title: "Learn a topic", prompt: "Explain how large language models work, step by step, for a beginner." },
-  { title: "Write code", prompt: "Write a Python function that removes duplicates from a list while keeping order, with a short explanation." },
-  { title: "Plan something", prompt: "Help me plan a productive 3-day weekend trip on a small budget. Ask me where I am first." },
+  { shelf: "Writing", title: "Write something", prompt: "Write a friendly, concise email asking my team to move Friday's meeting to Monday." },
+  { shelf: "Learning", title: "Learn a topic", prompt: "Explain how large language models work, step by step, for a beginner." },
+  { shelf: "Code", title: "Write code", prompt: "Write a Python function that removes duplicates from a list while keeping order, with a short explanation." },
+  { shelf: "Planning", title: "Plan something", prompt: "Help me plan a productive 3-day weekend trip on a small budget. Ask me where I am first." },
 ];
 
 function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, recording, onRecord, onStopRecording, onCancelRecording, centered, publicMode, usage, maxChars }) {
@@ -46,9 +47,9 @@ function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, rec
             disabled={loading}
             aria-label={recording ? "Stop and transcribe" : "Voice input"}
             title={recording ? "Stop and transcribe" : "Voice input"}
-          >{recording ? "■" : "🎙"}</button>
+          ><Icon name={recording ? "stop" : "mic"} /></button>
           {loading ? (
-            <button type="button" className="composer-send stop" onClick={onStop} aria-label="Stop generating" title="Stop generating">■</button>
+            <button type="button" className="composer-send stop" onClick={onStop} aria-label="Stop generating" title="Stop generating"><Icon name="stop" filled /></button>
           ) : (
             <button
               type="button"
@@ -57,17 +58,40 @@ function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, rec
               disabled={!message.trim()}
               aria-label="Send message"
               title="Send (Enter)"
-            >↑</button>
+            ><Icon name="send" /></button>
           )}
         </div>
       </div>
       {recording && <button type="button" className="cancel-recording" onClick={onCancelRecording}>Cancel recording</button>}
-      <p className="composer-hint">
-        {publicMode
-          ? <>Enter to send · {usage ? `${Math.max(0, usage.messages_limit - usage.messages_used)} of ${usage.messages_limit} messages left today` : "Free public chat"} · NEXUS can make mistakes{maxChars && message.length > maxChars * 0.8 ? ` · ${message.length}/${maxChars} characters` : ""}</>
-          : "Enter to send · Shift+Enter for a new line · NEXUS can make mistakes; approvals guard every write."}
-      </p>
+      <div className="composer-hint">
+        {publicMode ? (
+          <>
+            {usage && <QuotaMeter used={usage.messages_used} limit={usage.messages_limit} />}
+            <span>
+              Enter to send · NEXUS can make mistakes
+              {maxChars && message.length > maxChars * 0.8 ? ` · ${message.length}/${maxChars} characters` : ""}
+            </span>
+          </>
+        ) : (
+          <span><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · approvals guard every write</span>
+        )}
+      </div>
     </div>
+  );
+}
+
+// Daily guest allowance drawn as a ruled tally, one tick per message.
+function QuotaMeter({ used, limit }) {
+  const left = Math.max(0, limit - used);
+  const ticks = Math.min(limit, 40);
+  const filled = Math.round((Math.min(used, limit) / Math.max(limit, 1)) * ticks);
+  return (
+    <span className="quota" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={left} aria-label="Messages left today">
+      <span className="quota-ticks" aria-hidden="true">
+        {Array.from({ length: ticks }, (_, index) => <i key={index} className={index < filled ? "used" : ""} />)}
+      </span>
+      <span className="quota-label">{left} of {limit} left today</span>
+    </span>
   );
 }
 
@@ -95,13 +119,14 @@ function ChatPage({
   return (
     <section className="chat-page">
       <header className="chat-topbar">
-        <button type="button" className="menu-button" onClick={onOpenSidebar} aria-label="Open conversations">☰</button>
+        <button type="button" className="menu-button" onClick={onOpenSidebar} aria-label="Open conversations"><Icon name="menu" /></button>
         <ModelPicker models={models} value={selectedModel} onChange={setSelectedModel} />
       </header>
 
       {messages.length === 0 ? (
         <div className="chat-welcome">
           <h2>What can I help with?</h2>
+          <p className="chat-welcome-sub">{publicMode ? "Free AI chat. No sign-up needed." : "Chat across your models. Tools act only after you approve them."}</p>
           <Composer {...composerProps} centered />
           {publicMode && (
             <p className="public-notice">
@@ -113,6 +138,7 @@ function ChatPage({
           <div className="suggestions">
             {(publicMode ? PUBLIC_SUGGESTIONS : SUGGESTIONS).map((item) => (
               <button key={item.title} type="button" onClick={() => onSend(item.prompt)}>
+                <small>{item.shelf}</small>
                 <strong>{item.title}</strong>
                 <span>{item.prompt}</span>
               </button>

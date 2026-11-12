@@ -41,7 +41,7 @@ function OrchestrationPage({ agents, plan, events, models, selectedModel, setSel
 
   const executable = plan && (plan.state === "previewed" || plan.state === "authorized") && plan.risk_level !== "DESTRUCTIVE";
   return <>
-    <header className="header"><div><p className="eyebrow">BOUNDED MULTI-AGENT CONTROL</p><h2>Orchestration Plans</h2><p className="description">Preview an immutable plan, verify its safety boundary, then explicitly run up to four read-only specialists with no tools or recursive delegation.</p></div></header>
+    <header className="header"><div><h2>Orchestration Plans</h2><p className="description">Preview an immutable plan, verify its safety boundary, then explicitly run up to four read-only specialists with no tools or recursive delegation.</p></div></header>
     <form className="orchestration-form" onSubmit={preview}>
       <textarea value={objective} maxLength="4000" onChange={(event) => setObjective(event.target.value)} required />
       <select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)}>{availableModels.map((model) => <option key={model.id} value={model.id}>{model.label} · {model.cost_tier}</option>)}</select>

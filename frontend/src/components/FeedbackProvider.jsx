@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FeedbackContext } from "../feedback.js";
 
@@ -106,7 +107,7 @@ function FeedbackProvider({ children }) {
                 {item.action.label}
               </button>
             )}
-            <button className="toast-dismiss" aria-label="Dismiss notification" onClick={() => dismissToast(item.id)}>×</button>
+            <button className="toast-dismiss" aria-label="Dismiss notification" onClick={() => dismissToast(item.id)}><Icon name="close" size={16} /></button>
           </div>
         ))}
       </div>

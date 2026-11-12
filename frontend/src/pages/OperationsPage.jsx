@@ -7,7 +7,7 @@ function OperationsPage({ data, system, onRefresh }) {
   return (
     <>
       <header className="header operations-header">
-        <div><p className="eyebrow">REAL-WORLD READINESS</p><h2>Operations Matrix</h2><p className="description">Every service reports whether it is ready, blocked by policy, or needs setup.</p></div>
+        <div><h2>Operations Matrix</h2><p className="description">Every service reports whether it is ready, blocked by policy, or needs setup.</p></div>
         <div className={`runtime ${data.state === "operational" ? "matrix-ready" : "matrix-attention"}`}><span className={`status-dot ${data.state === "operational" ? "online" : "warning"}`} />{String(data.state || "attention").toUpperCase()}</div>
       </header>
       <section className="metrics">

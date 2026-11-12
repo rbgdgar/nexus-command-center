@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import Icon from "./Icon.jsx";
 
 const GATEWAY_PROVIDERS = new Set(["omniroute", "freellm", "airllm", "compatible"]);
 const GROUP_ORDER = ["Ready", "Frontier", "Free", "Gateways", "Local", "Other paid"];
@@ -82,7 +83,7 @@ function ModelPicker({ models, value, onChange }) {
         onClick={() => setOpen((state) => !state)}
       >
         <span>{current?.label || "Choose a model"}</span>
-        <span className="model-picker-caret" aria-hidden="true">▾</span>
+        <Icon name="caret" size={16} className="model-picker-caret" />
       </button>
       {open && (
         <div className="model-picker-popover">

@@ -6,6 +6,8 @@ import { LABEL_BY_PAGE, NAV_GROUPS, PATH_BY_PAGE, pageForPath } from "./navigati
 import { useFeedback } from "./feedback.js";
 import ApprovalsDrawer from "./components/ApprovalsDrawer.jsx";
 import CommandPalette from "./components/CommandPalette.jsx";
+import Icon from "./components/Icon.jsx";
+import Logo from "./components/Logo.jsx";
 import { ensureGuestSession, requestJson, streamJsonEvents, streamChat } from "./api/client.js";
 import AccessGate from "./components/AccessGate.jsx";
 import ChatPage from "./pages/ChatPage.jsx";
@@ -55,6 +57,20 @@ function App() {
   const [sidebarCompact, setSidebarCompact] = useState(
     () => window.localStorage.getItem("nexus_sidebar_compact") === "true"
   );
+  const [theme, setTheme] = useState(() => {
+    try {
+      const stored = window.localStorage.getItem("nexus_theme");
+      return stored === "light" || stored === "dark" ? stored : "system";
+    } catch {
+      return "system";
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "system") delete root.dataset.theme;
+    else root.dataset.theme = theme;
+  }, [theme]);
   const [selectedConversationIds, setSelectedConversationIds] = useState(() => new Set());
   const [conversationSearch, setConversationSearch] = useState("");
   const [conversationView, setConversationView] = useState("active");
@@ -642,10 +658,46 @@ function App() {
     setMessage("");
   }
 
-  function updateSidebarWidth(event) {
-    const width = Math.min(420, Math.max(220, Number(event.target.value)));
+  function cycleTheme() {
+    const next = { system: "light", light: "dark", dark: "system" }[theme] || "system";
+    setTheme(next);
+    try {
+      if (next === "system") window.localStorage.removeItem("nexus_theme");
+      else window.localStorage.setItem("nexus_theme", next);
+    } catch {
+      // Storage can be unavailable in private windows; the choice still applies this session.
+    }
+  }
+
+  function updateSidebarWidth(value) {
+    const width = Math.min(420, Math.max(220, Math.round(Number(value))));
     setSidebarWidth(width);
     window.localStorage.setItem("nexus_sidebar_width", String(width));
+  }
+
+  function startSidebarResize(event) {
+    if (sidebarCompact || event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    const move = (moveEvent) => updateSidebarWidth(moveEvent.clientX);
+    const stop = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", stop);
+      handle.removeEventListener("pointercancel", stop);
+      document.body.classList.remove("resizing");
+    };
+    document.body.classList.add("resizing");
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", stop);
+    handle.addEventListener("pointercancel", stop);
+  }
+
+  function nudgeSidebarWidth(event) {
+    if (sidebarCompact) return;
+    const step = event.shiftKey ? 40 : 10;
+    if (event.key === "ArrowLeft") { event.preventDefault(); updateSidebarWidth(sidebarWidth - step); }
+    if (event.key === "ArrowRight") { event.preventDefault(); updateSidebarWidth(sidebarWidth + step); }
   }
 
   function toggleSidebarCompact() {
@@ -1047,30 +1099,20 @@ function App() {
         style={{ "--sidebar-width": `${sidebarWidth}px` }}
       >
         <div className="brand">
-          <div className="logo">N</div>
-
-          <div>
+          <Logo />
+          <div className="brand-name">
             <h1>NEXUS</h1>
-            <span>{publicMode ? "FREE AI CHAT" : "PERSONAL AI OS"}</span>
+            <span>{publicMode ? "Free AI chat" : "Personal AI OS"}</span>
           </div>
-        </div>
-
-        <div className="sidebar-controls">
-          <label>
-            <span>WIDTH</span>
-            <input
-              type="range"
-              min="220"
-              max="420"
-              step="10"
-              value={sidebarWidth}
-              onChange={updateSidebarWidth}
-              disabled={sidebarCompact}
-              aria-label="Sidebar width"
-            />
-          </label>
-          <button onClick={toggleSidebarCompact} aria-pressed={sidebarCompact}>
-            {sidebarCompact ? "Expand" : "Compact"}
+          <button
+            type="button"
+            className="icon-button sidebar-collapse"
+            onClick={toggleSidebarCompact}
+            aria-pressed={sidebarCompact}
+            aria-label={sidebarCompact ? "Show conversations" : "Hide conversations"}
+            title={sidebarCompact ? "Show conversations" : "Hide conversations"}
+          >
+            <Icon name="sidebar" />
           </button>
         </div>
 
@@ -1078,12 +1120,13 @@ function App() {
           className="new-chat"
           onClick={newConversation}
         >
-          + New Chat
+          <Icon name="plus" size={16} />
+          <span>New chat</span>
         </button>
 
         <div className="conversation-list">
           <p className="sidebar-label">
-            CONVERSATIONS
+            Conversations
           </p>
 
           <div className="conversation-filters">
@@ -1206,7 +1249,7 @@ function App() {
             <div key={conversation.id} className="conversation-group">
             {conversationSort === "recent" && conversationView === "active"
               && dateGroup(conversation) !== (index > 0 ? dateGroup(visibleConversations[index - 1]) : null) && (
-              <p className="conversation-date-label">{dateGroup(conversation)}</p>
+              <p className="conversation-date-label" data-group={dateGroup(conversation)}><span>{dateGroup(conversation)}</span></p>
             )}
             <div
               className={
@@ -1243,13 +1286,13 @@ function App() {
                       onClick={() => void restoreDeletedConversation(conversation)}
                       aria-label={`Restore conversation ${conversation.title}`}
                       title="Restore conversation"
-                    >↩</button>
+                    ><Icon name="restore" size={15} /></button>
                     <button
                       className="conversation-delete"
                       onClick={() => void purgeConversation(conversation)}
                       aria-label={`Permanently purge conversation ${conversation.title}`}
                       title="Permanently purge"
-                    >×</button>
+                    ><Icon name="trash" size={15} /></button>
                   </>
                 ) : (
                   <>
@@ -1258,25 +1301,25 @@ function App() {
                       onClick={() => void updateConversation(conversation, { pinned: !conversation.pinned })}
                       aria-label={`${conversation.pinned ? "Unpin" : "Pin"} conversation ${conversation.title}`}
                       title={conversation.pinned ? "Unpin conversation" : "Pin conversation"}
-                    >{conversation.pinned ? "★" : "☆"}</button>
+                    ><Icon name="pin" size={15} filled={Boolean(conversation.pinned)} /></button>
                     <button
                       className="conversation-action"
                       onClick={() => renameConversation(conversation)}
                       aria-label={`Rename conversation ${conversation.title}`}
                       title="Rename conversation"
-                    >✎</button>
+                    ><Icon name="rename" size={15} /></button>
                     <button
                       className="conversation-action"
                       onClick={() => void updateConversation(conversation, { archived: !conversation.archived_at })}
                       aria-label={`${conversation.archived_at ? "Restore" : "Archive"} conversation ${conversation.title}`}
                       title={conversation.archived_at ? "Restore conversation" : "Archive conversation"}
-                    >{conversation.archived_at ? "↩" : "▱"}</button>
+                    ><Icon name={conversation.archived_at ? "restore" : "archive"} size={15} /></button>
                     <button
                       className="conversation-delete"
                       onClick={() => void deleteConversation(conversation)}
                       aria-label={`Delete conversation ${conversation.title}`}
                       title="Move to recently deleted"
-                    >×</button>
+                    ><Icon name="trash" size={15} /></button>
                   </>
                 )}
               </div>
@@ -1307,28 +1350,54 @@ function App() {
           </details>}
         </nav>
 
-        <div className="sidebar-status">
-          <span
-            className={
-              backendOnline
-                ? "status-dot online"
-                : "status-dot offline"
-            }
-          />
-
-          {backendOnline
-            ? "NEXUS ONLINE"
-            : "NEXUS OFFLINE"}
+        <div className="sidebar-footer">
+          <div className="sidebar-status" role="status">
+            <span
+              className={
+                backendOnline
+                  ? "status-dot online"
+                  : "status-dot offline"
+              }
+            />
+            {backendOnline ? "Online" : "Offline"}
+          </div>
+          <div className="sidebar-footer-actions">
+            <button
+              type="button"
+              className="icon-button theme-toggle"
+              onClick={cycleTheme}
+              aria-label={`Theme: ${theme}. Switch theme`}
+              title={`Theme: ${theme}`}
+            >
+              <Icon name={theme === "light" ? "sun" : theme === "dark" ? "moon" : "system"} size={16} />
+            </button>
+            {authRequired && <button className="sign-out" onClick={signOut}>Sign out</button>}
+          </div>
         </div>
-        {authRequired && <button className="sign-out" onClick={signOut}>Sign out</button>}
+        {!sidebarCompact && (
+          <div
+            className="sidebar-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize sidebar"
+            aria-valuemin={220}
+            aria-valuemax={420}
+            aria-valuenow={sidebarWidth}
+            tabIndex={0}
+            onPointerDown={startSidebarResize}
+            onKeyDown={nudgeSidebarWidth}
+            onDoubleClick={() => updateSidebarWidth(280)}
+          />
+        )}
       </aside>
 
       <main className="main" id="main-content" tabIndex={-1}>
         <div className="workspace-toolbar">
           {activePage !== "command" && (
-            <button className="toolbar-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation">☰</button>
+            <button className="toolbar-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>
           )}
           <button className="toolbar-button" onClick={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K">
+            <Icon name="search" size={16} />
             <span>Search & commands</span><kbd>Ctrl K</kbd>
           </button>
           {!publicMode && <button
@@ -1336,6 +1405,7 @@ function App() {
             onClick={() => setApprovalsOpen(true)}
             aria-label={`Approvals, ${pendingApprovalCount} pending`}
           >
+            <Icon name="shield" size={16} />
             <span>Approvals</span>
             {pendingApprovalCount > 0 && <span className="nav-badge">{pendingApprovalCount}</span>}
           </button>}

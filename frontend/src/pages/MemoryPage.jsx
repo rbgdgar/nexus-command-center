@@ -3,7 +3,6 @@ function MemoryPage({ memories, form, setForm, onSave, onDelete }) {
     <>
       <header className="header">
         <div>
-          <p className="eyebrow">LONG-TERM CONTEXT</p>
           <h2>Memory</h2>
           <p className="description">Inspect and manage durable NEXUS knowledge.</p>
         </div>

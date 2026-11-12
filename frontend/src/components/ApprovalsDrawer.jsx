@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import { useEffect, useRef } from "react";
 import ApprovalCard from "./ApprovalCard.jsx";
 
@@ -23,10 +24,9 @@ function ApprovalsDrawer({ open, onClose, approvals, loading, onDecide, onOpenAc
         <div className="approvals-drawer-body">
           <header>
             <div>
-              <p className="eyebrow">SAFETY CONTROL</p>
               <h3 id="approvals-drawer-title">Pending approvals</h3>
             </div>
-            <button className="drawer-close" onClick={onClose} aria-label="Close approvals">×</button>
+            <button className="drawer-close" onClick={onClose} aria-label="Close approvals"><Icon name="close" /></button>
           </header>
           <p className="description">
             Review exactly which tool will run and with which arguments. Runner, messaging,

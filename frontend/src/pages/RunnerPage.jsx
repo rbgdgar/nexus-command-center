@@ -4,7 +4,7 @@ function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }
   const [selectedTool, setSelectedTool] = useState("");
   return (
     <>
-      <header className="header"><div><p className="eyebrow">OUTBOUND-ONLY MACHINE BRIDGE</p><h2>Local Runner</h2><p className="description">Run allow-listed jobs on your approved local root without exposing an inbound port.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh</button></header>
+      <header className="header"><div><h2>Local Runner</h2><p className="description">Run allow-listed jobs on your approved local root without exposing an inbound port.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh</button></header>
       <section className="runner-grid">
         <form className="media-form" onSubmit={onPair}>
           <h3>Pair a machine</h3>

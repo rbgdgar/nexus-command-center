@@ -1,7 +1,7 @@
 function AutomationsPage({ jobs, history, onCreate, onToggle, onRun }) {
   return (
     <>
-      <header className="header"><div><p className="eyebrow">CONTROLLED BACKGROUND WORK</p><h2>Automations</h2><p className="description">Persistent allow-listed jobs governed by tool safety policy.</p></div></header>
+      <header className="header"><div><h2>Automations</h2><p className="description">Persistent allow-listed jobs governed by tool safety policy.</p></div></header>
       <form className="automation-form" onSubmit={onCreate}>
         <input name="name" required placeholder="Task name" />
         <input name="description" placeholder="Description or reminder text" />

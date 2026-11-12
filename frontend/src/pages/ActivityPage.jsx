@@ -3,7 +3,7 @@ import ApprovalCard from "../components/ApprovalCard.jsx";
 function ActivityPage({ approvals, audit, onDecide }) {
   return (
     <>
-      <header className="header"><div><p className="eyebrow">SAFETY CONTROL</p><h2>Activity & Audit</h2><p className="description">Review paused actions and tool execution history.</p></div></header>
+      <header className="header"><div><h2>Activity & Audit</h2><p className="description">Review paused actions and tool execution history.</p></div></header>
       <h3 className="section-title">Pending approvals</h3>
       <section className="approval-grid">
         {approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} />)}

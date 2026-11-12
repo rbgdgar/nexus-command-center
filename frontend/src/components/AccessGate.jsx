@@ -1,9 +1,9 @@
+import Logo from "./Logo.jsx";
 function AccessGate({ onSubmit, error }) {
   return (
     <main className="access-gate">
       <section>
-        <div className="logo">N</div>
-        <p className="eyebrow">PRIVATE COMMAND CENTER</p>
+        <Logo size={44} />
         <h1>Access NEXUS</h1>
         <p className="description">Enter the personal access token stored in your cloud secret.</p>
         <form onSubmit={onSubmit}>

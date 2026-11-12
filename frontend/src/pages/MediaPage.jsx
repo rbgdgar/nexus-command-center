@@ -64,7 +64,7 @@ function MediaPage({ providers, jobs, models, onRefresh, onError }) {
   const defaultProvider = configured[0];
   return (
     <>
-      <header className="header"><div><p className="eyebrow">MULTIMODAL WORKSPACE</p><h2>Media Studio</h2><p className="description">Understand images with vision models, or create images and asynchronous videos through configured providers.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh jobs</button></header>
+      <header className="header"><div><h2>Media Studio</h2><p className="description">Understand images with vision models, or create images and asynchronous videos through configured providers.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh jobs</button></header>
       {working && <p className="media-working">{working}</p>}
       <section className="media-grid">
         <form className="media-form" onSubmit={analyzeImage}>
