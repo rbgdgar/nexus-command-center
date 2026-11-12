@@ -717,12 +717,17 @@ body.resizing .sidebar-resize::after {
 .conversation-date-label[data-group="Older"] { --tab-offset: 32%; }
 
 .conversation-row {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 2px;
   border-radius: var(--radius-s);
   transition: background 120ms ease;
+}
+
+.conversation-row:has(.conversation-select) {
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
 .conversation-row:hover {
@@ -784,9 +789,24 @@ body.resizing .sidebar-resize::after {
 }
 
 .conversation-actions {
+  position: absolute;
+  top: 50%;
+  right: 2px;
   display: flex;
   align-items: center;
-  padding-right: 2px;
+  padding-left: 18px;
+  background: linear-gradient(90deg, transparent, var(--drawer-raised) 18px);
+  transform: translateY(-50%);
+  visibility: hidden;
+}
+
+.conversation-row:hover .conversation-actions,
+.conversation-row:focus-within .conversation-actions {
+  visibility: visible;
+}
+
+.active-conversation .conversation-actions {
+  background: linear-gradient(90deg, transparent, var(--stock) 18px);
 }
 
 .conversation-action,
@@ -807,8 +827,7 @@ body.resizing .sidebar-resize::after {
 .conversation-row:hover .conversation-action,
 .conversation-row:hover .conversation-delete,
 .conversation-row:focus-within .conversation-action,
-.conversation-row:focus-within .conversation-delete,
-.conversation-action.pinned {
+.conversation-row:focus-within .conversation-delete {
   opacity: 1;
 }
 
@@ -2406,7 +2425,6 @@ nav {
   margin-top: 6px;
   font-size: var(--t-xl);
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
 
@@ -2462,10 +2480,15 @@ nav {
   white-space: nowrap;
 }
 
+.operation-card div,
+.model-matrix article > div {
+  flex-wrap: wrap;
+}
+
 .operation-card strong,
 .model-matrix article strong {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .operation-card a,
