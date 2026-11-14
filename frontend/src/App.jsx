@@ -8,7 +8,13 @@ import ApprovalsDrawer from "./components/ApprovalsDrawer.jsx";
 import CommandPalette from "./components/CommandPalette.jsx";
 import Icon from "./components/Icon.jsx";
 import Logo from "./components/Logo.jsx";
-import { ensureGuestSession, requestJson, streamJsonEvents, streamChat } from "./api/client.js";
+import { ensureGuestSession, requestJson, streamChat } from "./api/client.js";
+import { useConversations } from "./hooks/useConversations.js";
+import { useOrchestration } from "./hooks/useOrchestration.js";
+import { useRunner } from "./hooks/useRunner.js";
+import { useAutomations } from "./hooks/useAutomations.js";
+import { useConnections } from "./hooks/useConnections.js";
+import { useMemories } from "./hooks/useMemories.js";
 import AccessGate from "./components/AccessGate.jsx";
 import BriefingPage from "./pages/BriefingPage.jsx";
 import ChatPage from "./pages/ChatPage.jsx";
@@ -49,7 +55,6 @@ function App() {
   const [system, setSystem] = useState(null);
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState([]);
-  const [conversations, setConversations] = useState([]);
   const [conversationId, setConversationId] = useState(null);
   const [theme, setTheme] = useState(() => {
     try {
@@ -86,13 +91,6 @@ function App() {
       window.removeEventListener("pagehide", mark);
     };
   }, []);
-  const [selectedConversationIds, setSelectedConversationIds] = useState(() => new Set());
-  const [conversationSearch, setConversationSearch] = useState("");
-  const [conversationView, setConversationView] = useState("active");
-  const [conversationSort, setConversationSort] = useState(() => {
-    const stored = window.localStorage.getItem("nexus_conversation_sort");
-    return ["recent", "created", "title"].includes(stored) ? stored : "recent";
-  });
   const location = useLocation();
   const navigate = useNavigate();
   const routedPage = pageForPath(location.pathname);
@@ -110,38 +108,25 @@ function App() {
   const [spend, setSpend] = useState(null);
   const [usage, setUsage] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [selectMode, setSelectMode] = useState(false);
-  const [memories, setMemories] = useState([]);
   const [projects, setProjects] = useState([]);
   const [indexing, setIndexing] = useState(false);
   const [approvals, setApprovals] = useState([]);
   const [audit, setAudit] = useState([]);
-  const [integrations, setIntegrations] = useState({ mcp: [], github: {} });
-  const [providerConnections, setProviderConnections] = useState({ providers: [], persistent_available: false, write_enabled: false });
   const [modelCatalog, setModelCatalog] = useState({ models: [] });
   const [operations, setOperations] = useState({ services: [], models: [], state: "attention" });
   const [selectedModel, setSelectedModel] = useState("");
   const [mediaProviders, setMediaProviders] = useState([]);
   const [mediaJobs, setMediaJobs] = useState([]);
-  const [runnerData, setRunnerData] = useState({ nodes: [], jobs: [], tools: [] });
-  const [runnerPairing, setRunnerPairing] = useState(null);
   const [agentStatus, setAgentStatus] = useState({ agents: [], infrastructure: {} });
-  const [orchestrationPlan, setOrchestrationPlan] = useState(null);
-  const [orchestrationEvents, setOrchestrationEvents] = useState([]);
   const [research, setResearch] = useState(null);
   const [intentRoute, setIntentRoute] = useState(null);
   const [contactData, setContactData] = useState({ contacts: [], messages: [], smtp_configured: false });
   const [recording, setRecording] = useState(false);
   const [voicePlayback, setVoicePlayback] = useState(false);
-  const [automations, setAutomations] = useState([]);
-  const [automationHistory, setAutomationHistory] = useState([]);
   const recorderRef = useRef(null);
   const chatAbortRef = useRef(null);
   const chunksRef = useRef([]);
   const cancelRecordingRef = useRef(false);
-  const [memoryForm, setMemoryForm] = useState({
-    category: "fact", key: "", content: "", importance: 5,
-  });
 
   const [loading, setLoading] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
@@ -162,6 +147,36 @@ function App() {
   const pendingApprovalCount = pendingApprovals.data?.approvals?.length ?? 0;
   const [authError, setAuthError] = useState("");
 
+  const {
+    conversations, selectedConversationIds, conversationSearch, setConversationSearch,
+    conversationView, conversationSort, selectMode, setSelectMode,
+    loadConversations, clearConversationSelection, toggleConversationSelection, selectVisibleConversations,
+    switchConversationView, deleteConversation, restoreDeletedConversation, purgeConversation,
+    updateConversationSort, updateConversation, bulkArchiveConversations, bulkRestoreConversations,
+    bulkDeleteConversations, bulkPurgeConversations, renameConversation, visibleConversations,
+    selectedVisibleConversations,
+  } = useConversations({ runPageLoad, confirm, prompt, toast, conversationId, newConversation });
+  const {
+    orchestrationPlan, orchestrationEvents, previewOrchestration, refreshOrchestration,
+    executeOrchestration, cancelOrchestration,
+  } = useOrchestration({ selectedModel });
+  const {
+    runnerData, runnerPairing, loadRunner, pairRunner,
+    createRunnerJob, disableRunner,
+  } = useRunner({ runPageLoad, confirm, loadSafety });
+  const {
+    automations, automationHistory, loadAutomations, createAutomation,
+    toggleAutomation, runAutomation,
+  } = useAutomations({ runPageLoad, loadSafety });
+  const {
+    integrations, providerConnections, loadIntegrations, loadProviderConnections,
+    connectProvider, disconnectProvider, refreshMcp,
+  } = useConnections({ runPageLoad, confirm, loadModels, loadMedia, loadOperations });
+  const {
+    memories, memoryForm, setMemoryForm, loadMemories,
+    saveMemory, deleteMemory,
+  } = useMemories({ runPageLoad, confirm });
+
   function showError(context, error) {
     const detail = error instanceof Error ? error.message : String(error);
     setAppError(`${context}: ${detail}`);
@@ -178,11 +193,6 @@ function App() {
     }
   }
 
-  async function loadConversations() {
-    const data = await requestJson("/api/conversations?include_archived=true&include_deleted=true");
-    setConversations(data.conversations || []);
-  }
-
   async function loadConversation(id) {
     await runPageLoad("Loading conversation", async () => {
       const data = await requestJson(`/api/conversations/${id}`);
@@ -191,11 +201,6 @@ function App() {
       setConversationId(id);
       setMessages(data.messages || []);
     });
-  }
-
-  async function loadMemories() {
-    const data = await requestJson("/api/memories");
-    setMemories(data.memories || []);
   }
 
   async function loadProjects() {
@@ -226,48 +231,6 @@ function App() {
     setAudit(auditData.records || []);
   }
 
-  async function loadIntegrations() {
-    setIntegrations(await requestJson("/api/integrations"));
-  }
-
-  async function loadProviderConnections() {
-    setProviderConnections(await requestJson("/api/provider-connections"));
-  }
-
-  async function connectProvider(event, provider) {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    await runPageLoad(`Verifying ${provider} connection`, async () => {
-      await requestJson(`/api/provider-connections/${encodeURIComponent(provider)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          api_key: form.get("api_key"),
-          model: form.get("model") || undefined,
-          base_url: form.get("base_url") || undefined,
-        }),
-      });
-      formElement.reset();
-      await Promise.all([loadProviderConnections(), loadModels(), loadMedia(), loadOperations()]);
-    });
-  }
-
-  async function disconnectProvider(provider) {
-    if (!(await confirm({ title: `Disconnect ${provider}?`, message: "The UI-managed credential will be forgotten.", confirmLabel: "Disconnect", danger: true }))) return;
-    await runPageLoad(`Disconnecting ${provider}`, async () => {
-      await requestJson(`/api/provider-connections/${encodeURIComponent(provider)}`, { method: "DELETE" });
-      await Promise.all([loadProviderConnections(), loadModels(), loadMedia(), loadOperations()]);
-    });
-  }
-
-  async function refreshMcp(name) {
-    await runPageLoad(`Refreshing ${name} MCP`, async () => {
-      await requestJson(`/api/integrations/mcp/${encodeURIComponent(name)}/refresh`, { method: "POST" });
-      await loadIntegrations();
-    });
-  }
-
   async function loadAgents() {
     setAgentStatus(await requestJson("/api/agents"));
   }
@@ -278,57 +241,6 @@ function App() {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, provider: provider || undefined, model: modelParts.join(":") || undefined }),
     });
-  }
-
-  async function previewOrchestration(objective, specialists) {
-    const [provider, ...modelParts] = selectedModel.split(":");
-    const plan = await requestJson("/api/orchestration/plans", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ objective, specialists, provider: provider || undefined, model: modelParts.join(":") || undefined }),
-    });
-    setOrchestrationPlan(plan);
-    const history = await requestJson(`/api/orchestration/plans/${plan.id}/events`);
-    setOrchestrationEvents(history.events || []);
-    return plan;
-  }
-
-  async function refreshOrchestration() {
-    if (!orchestrationPlan?.id) return null;
-    const [plan, history] = await Promise.all([
-      requestJson(`/api/orchestration/plans/${orchestrationPlan.id}`),
-      requestJson(`/api/orchestration/plans/${orchestrationPlan.id}/events`),
-    ]);
-    setOrchestrationPlan(plan);
-    setOrchestrationEvents(history.events || []);
-    return plan;
-  }
-
-  async function executeOrchestration() {
-    if (!orchestrationPlan?.id) return null;
-    const plan = await requestJson(`/api/orchestration/plans/${orchestrationPlan.id}/start`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirmed: true }),
-    });
-    setOrchestrationPlan(plan);
-    const lastEventId = orchestrationEvents.at(-1)?.id || 0;
-    await streamJsonEvents(
-      `/api/orchestration/plans/${plan.id}/events/stream?after_id=${lastEventId}`,
-      (event) => setOrchestrationEvents((current) => current.some((item) => item.id === event.id) ? current : [...current, event]),
-    );
-    const completed = await requestJson(`/api/orchestration/plans/${plan.id}`);
-    setOrchestrationPlan(completed);
-    return completed;
-  }
-
-  async function cancelOrchestration() {
-    if (!orchestrationPlan?.id) return null;
-    const plan = await requestJson(`/api/orchestration/plans/${orchestrationPlan.id}/cancel`, {
-      method: "POST",
-    });
-    setOrchestrationPlan(plan);
-    const history = await requestJson(`/api/orchestration/plans/${plan.id}/events`);
-    setOrchestrationEvents(history.events || []);
-    return plan;
   }
 
   async function loadModels() {
@@ -350,10 +262,6 @@ function App() {
     setMediaJobs(jobsData.jobs || []);
   }
 
-  async function loadRunner() {
-    setRunnerData(await requestJson("/api/runner"));
-  }
-
   async function runResearch(kind, query) {
     const result = await requestJson(`/api/research/${kind}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -367,65 +275,6 @@ function App() {
     setContactData(await requestJson("/api/contacts"));
   }
 
-  async function pairRunner(event) {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    await runPageLoad("Pairing local runner", async () => {
-      const result = await requestJson("/api/runner/nodes", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: form.get("name") }),
-      });
-      setRunnerPairing(result);
-      formElement.reset();
-      await loadRunner();
-    });
-  }
-
-  async function createRunnerJob(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    await runPageLoad("Queueing local runner job", async () => {
-      let args = {};
-      if (form.get("tool") === "speak_text") {
-        args = {
-          text: String(form.get("speech_text") || "").trim(),
-          rate: Number(form.get("speech_rate") || 170),
-          volume: Number(form.get("speech_volume") || 1),
-        };
-        const voiceIndex = String(form.get("voice_index") || "").trim();
-        if (voiceIndex) args.voice_index = Number(voiceIndex);
-      } else if (form.get("tool") === "media_control") {
-        args = {
-          action: String(form.get("media_action") || ""),
-          repeat: Number(form.get("media_repeat") || 1),
-        };
-      } else if (form.get("tool") === "launch_app") {
-        args = { app_id: String(form.get("app_id") || "").trim() };
-      } else if (form.get("tool") === "capture_screenshot") {
-        args = {};
-      } else {
-        try { args = JSON.parse(form.get("arguments") || "{}"); } catch { throw new Error("Arguments must be valid JSON"); }
-      }
-      await requestJson("/api/runner/jobs", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ node_id: form.get("node_id"), tool: form.get("tool"), arguments: args }),
-      });
-      await Promise.all([loadRunner(), loadSafety()]);
-    });
-  }
-
-  async function disableRunner(node) {
-    if (!(await confirm({ title: `Disable runner "${node.name}"?`, message: "Its token will stop working immediately.", confirmLabel: "Disable runner", danger: true }))) return;
-    await runPageLoad("Disabling local runner", async () => {
-      await requestJson(`/api/runner/nodes/${node.id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ active: false }),
-      });
-      await loadRunner();
-    });
-  }
-
   async function loadSpend() {
     setSpend(await requestJson("/api/usage/spend"));
   }
@@ -433,15 +282,6 @@ function App() {
   async function loadBriefing() {
     await Promise.all([loadSafety(), loadAutomations(), loadSpend(), loadOperations(), loadRunner()]);
     await queryClient.invalidateQueries({ queryKey: ["approvals"] });
-  }
-
-  async function loadAutomations() {
-    const [jobsData, historyData] = await Promise.all([
-      requestJson("/api/automations"),
-      requestJson("/api/automations/history"),
-    ]);
-    setAutomations(jobsData.jobs || []);
-    setAutomationHistory(historyData.history || []);
   }
 
   async function runPageLoad(label, task) {
@@ -592,37 +432,6 @@ function App() {
     setMessages([]);
   }
 
-  async function createAutomation(event) {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    await runPageLoad("Creating automation", async () => {
-      await requestJson("/api/automations", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.fromEntries(form)),
-      });
-      formElement.reset();
-      await loadAutomations();
-    });
-  }
-
-  async function toggleAutomation(job) {
-    await runPageLoad("Updating automation", async () => {
-      await requestJson(`/api/automations/${job.id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: !job.enabled }),
-      });
-      await loadAutomations();
-    });
-  }
-
-  async function runAutomation(job) {
-    await runPageLoad("Running automation", async () => {
-      await requestJson(`/api/automations/${job.id}/run`, { method: "POST" });
-      await Promise.all([loadAutomations(), loadSafety()]);
-    });
-  }
-
   async function decideApproval(id, approved, passphrase = "") {
     await runPageLoad("Resolving approval", async () => {
       const headers = { "Content-Type": "application/json" };
@@ -636,47 +445,6 @@ function App() {
       await queryClient.invalidateQueries({ queryKey: ["approvals"] });
       toast(approved ? "Approved. The action is running." : "Rejected. Nothing ran.", { tone: approved ? "success" : "" });
     });
-  }
-
-  async function saveMemory(event) {
-    event.preventDefault();
-    await runPageLoad("Saving memory", async () => {
-      await requestJson("/api/memories", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(memoryForm),
-      });
-      setMemoryForm({ category: "fact", key: "", content: "", importance: 5 });
-      await loadMemories();
-    });
-  }
-
-  async function deleteMemory(memory) {
-    if (!(await confirm({ title: `Forget memory "${memory.key}"?`, message: "This cannot be undone.", confirmLabel: "Forget", danger: true }))) return;
-    await runPageLoad("Forgetting memory", async () => {
-      await requestJson(`/api/memories/${memory.id}`, { method: "DELETE" });
-      await loadMemories();
-    });
-  }
-
-  function clearConversationSelection() {
-    setSelectedConversationIds(new Set());
-  }
-
-  function toggleConversationSelection(conversationId) {
-    setSelectedConversationIds((current) => {
-      const next = new Set(current);
-      if (next.has(conversationId)) {
-        next.delete(conversationId);
-      } else {
-        next.add(conversationId);
-      }
-      return next;
-    });
-  }
-
-  function selectVisibleConversations() {
-    setSelectedConversationIds(new Set(visibleConversations.map((conversation) => conversation.id)));
   }
 
   function newConversation() {
@@ -697,130 +465,6 @@ function App() {
     } catch {
       // Storage can be unavailable in private windows; the choice still applies this session.
     }
-  }
-
-  function switchConversationView(view) {
-    clearConversationSelection();
-    setConversationView(view);
-  }
-
-  async function deleteConversation(conversation) {
-    await runPageLoad("Deleting conversation", async () => {
-      await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, { method: "DELETE" });
-      await loadConversations();
-      clearConversationSelection();
-      if (conversation.id === conversationId) newConversation();
-    });
-    toast(`Moved "${conversation.title}" to Recently deleted`, {
-      action: {
-        label: "Undo",
-        onClick: () => void runPageLoad("Restoring conversation", async () => {
-          await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/restore`, { method: "POST" });
-          await loadConversations();
-        }),
-      },
-    });
-  }
-
-  async function restoreDeletedConversation(conversation) {
-    await runPageLoad("Restoring conversation", async () => {
-      const data = await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/restore`, { method: "POST" });
-      setConversations((current) => current.map((item) => (
-        item.id === conversation.id ? data.conversation : item
-      )));
-      clearConversationSelection();
-    });
-  }
-
-  async function purgeConversation(conversation) {
-    if (!(await confirm({ title: `Permanently purge "${conversation.title}"?`, message: "All of its messages will be deleted. This cannot be undone.", confirmLabel: "Purge", danger: true }))) return;
-    await runPageLoad("Purging conversation", async () => {
-      await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/purge`, { method: "DELETE" });
-      setConversations((current) => current.filter((item) => item.id !== conversation.id));
-      clearConversationSelection();
-    });
-  }
-
-  function updateConversationSort(event) {
-    const sort = event.target.value;
-    setConversationSort(sort);
-    window.localStorage.setItem("nexus_conversation_sort", sort);
-  }
-
-  async function updateConversation(conversation, changes) {
-    await runPageLoad("Updating conversation", async () => {
-      const data = await requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(changes),
-      });
-      setConversations((current) => current.map((item) => (
-        item.id === conversation.id ? data.conversation : item
-      )));
-      if (changes.archived && conversation.id === conversationId) newConversation();
-    });
-  }
-
-  async function patchConversationWithoutLoading(conversation, changes) {
-    return requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(changes),
-    });
-  }
-
-  async function restoreConversationWithoutLoading(conversation) {
-    return requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/restore`, { method: "POST" });
-  }
-
-  async function trashConversationWithoutLoading(conversation) {
-    return requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}`, { method: "DELETE" });
-  }
-
-  async function purgeConversationWithoutLoading(conversation) {
-    return requestJson(`/api/conversations/${encodeURIComponent(conversation.id)}/purge`, { method: "DELETE" });
-  }
-
-  async function bulkConversationAction(label, conversations, action) {
-    if (conversations.length === 0) return;
-    const affectsCurrentConversation = conversations.some((conversation) => conversation.id === conversationId);
-    await runPageLoad(label, async () => {
-      for (const conversation of conversations) {
-        await action(conversation);
-      }
-      await loadConversations();
-      clearConversationSelection();
-      if (affectsCurrentConversation) newConversation();
-    });
-  }
-
-  async function bulkArchiveConversations(conversations) {
-    if (!(await confirm({ title: `Archive ${conversations.length} conversation${conversations.length === 1 ? "" : "s"}?`, confirmLabel: "Archive" }))) return;
-    await bulkConversationAction("Archiving conversations", conversations, (conversation) => patchConversationWithoutLoading(conversation, { archived: true }));
-  }
-
-  async function bulkRestoreConversations(conversations) {
-    await bulkConversationAction("Restoring conversations", conversations, (conversation) => (
-      conversation.deleted_at
-        ? restoreConversationWithoutLoading(conversation)
-        : patchConversationWithoutLoading(conversation, { archived: false })
-    ));
-  }
-
-  async function bulkDeleteConversations(conversations) {
-    if (!(await confirm({ title: `Move ${conversations.length} conversation${conversations.length === 1 ? "" : "s"} to Recently deleted?`, message: "They can be restored for 30 days.", confirmLabel: "Move to Recently deleted" }))) return;
-    await bulkConversationAction("Deleting conversations", conversations, trashConversationWithoutLoading);
-  }
-
-  async function bulkPurgeConversations(conversations) {
-    if (!(await confirm({ title: `Permanently purge ${conversations.length} conversation${conversations.length === 1 ? "" : "s"}?`, message: "This cannot be undone.", confirmLabel: "Purge", danger: true }))) return;
-    await bulkConversationAction("Purging conversations", conversations, purgeConversationWithoutLoading);
-  }
-
-  async function renameConversation(conversation) {
-    const title = (await prompt({ title: "Rename conversation", label: "Title", defaultValue: conversation.title, maxLength: 100 }))?.trim();
-    if (!title || title === conversation.title) return;
-    void updateConversation(conversation, { title });
   }
 
   async function sendMessage(transcribedMessage = null, { fresh = false } = {}) {
@@ -1026,29 +670,6 @@ function App() {
       clearInterval(interval);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- run once on mount
-
-  const normalizedConversationSearch = conversationSearch.trim().toLowerCase();
-  const visibleConversations = conversations
-    .filter((conversation) => {
-      const matchesView = conversationView === "deleted"
-        ? Boolean(conversation.deleted_at)
-        : conversationView === "archived"
-          ? Boolean(conversation.archived_at) && !conversation.deleted_at
-          : !conversation.archived_at && !conversation.deleted_at;
-      return matchesView && (
-        !normalizedConversationSearch
-        || conversation.title.toLowerCase().includes(normalizedConversationSearch)
-      );
-    })
-    .sort((left, right) => {
-      if (conversationView === "active" && left.pinned !== right.pinned) {
-        return left.pinned ? -1 : 1;
-      }
-      if (conversationSort === "title") return left.title.localeCompare(right.title);
-      if (conversationSort === "created") return right.created_at.localeCompare(left.created_at);
-      return right.updated_at.localeCompare(left.updated_at);
-    });
-  const selectedVisibleConversations = visibleConversations.filter((conversation) => selectedConversationIds.has(conversation.id));
 
   useEffect(() => {
     const online = () => setNetworkOnline(true);
