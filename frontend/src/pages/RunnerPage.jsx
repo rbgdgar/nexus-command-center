@@ -1,15 +1,16 @@
+import { formatStamp } from "../format.js";
 import { useState } from "react";
 
 function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }) {
   const [selectedTool, setSelectedTool] = useState("");
   return (
     <>
-      <header className="header"><div><h2>Local Runner</h2><p className="description">Run allow-listed jobs on your approved local root without exposing an inbound port.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh</button></header>
+      <header className="header"><div><h2>Local runner</h2><p className="description">Run allow-listed jobs on your approved local root without exposing an inbound port.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh</button></header>
       <section className="runner-grid">
         <form className="media-form" onSubmit={onPair}>
           <h3>Pair a machine</h3>
-          <input name="name" required placeholder="Development laptop" />
-          <button>Generate one-time credentials</button>
+          <label className="field"><span>Machine name</span><input name="name" required placeholder="Office PC" /></label>
+          <button>Generate credentials</button>
           <p>The runner token is shown once. Store it locally, never in Git.</p>
         </form>
         <form className="media-form" onSubmit={onCreateJob}>
@@ -29,16 +30,16 @@ function RunnerPage({ data, pairing, onPair, onCreateJob, onDisable, onRefresh }
             <p>The ID must already exist in the paired machine's local allowlist. Paths and arguments cannot be submitted here.</p>
           </div> : selectedTool === "capture_screenshot" ? <div className="runner-speech-fields">
             <p>Capture is approval-gated. The image is sent outbound over the runner's authenticated HTTPS connection and stored only as a protected media asset.</p>
-          </div> : <textarea name="arguments" defaultValue="{}" aria-label="JSON arguments" />}
+          </div> : selectedTool ? <label className="field"><span>Arguments (JSON)</span><textarea name="arguments" defaultValue="{}" /></label> : null}
           <button disabled={!data.nodes.length}>Queue job</button>
           <p>Local speech, media controls, and safe writes appear in Activity for approval. Destructive tools do not exist in the runner.</p>
         </form>
       </section>
       {pairing && <section className="runner-secret"><h3>Copy these values now</h3><p>This token cannot be shown again.</p><code>NEXUS_RUNNER_ID={pairing.node.id}</code><code>NEXUS_RUNNER_TOKEN={pairing.runner_token}</code><code>NEXUS_URL={window.location.origin}</code></section>}
       <h3 className="section-title">Paired machines</h3>
-      <section className="media-jobs">{data.nodes.map((node) => <article key={node.id}><div><strong>{node.name}</strong><span>{node.active ? "paired" : "disabled"}</span></div><p>{node.capabilities.join(" · ")}</p><code>Last seen: {node.last_seen_at || "Never"}</code>{node.active && <button onClick={() => onDisable(node)}>Disable runner</button>}</article>)}{!data.nodes.length && <p className="description">No local runner paired.</p>}</section>
+      <section className="media-jobs">{data.nodes.map((node) => <article key={node.id}><div><strong>{node.name}</strong><span>{node.active ? "paired" : "disabled"}</span></div><p>{node.capabilities.join(" · ")}</p><code>Last seen: {formatStamp(node.last_seen_at)}</code>{node.active && <button onClick={() => onDisable(node)}>Disable runner</button>}</article>)}{!data.nodes.length && <p className="empty-state">No machine is paired. Generate credentials above, then start the runner on that machine with them.</p>}</section>
       <h3 className="section-title">Runner jobs</h3>
-      <section className="media-jobs">{data.jobs.map((job) => <article key={job.id}><div><strong>{job.tool}</strong><span>{job.state}</span></div><p>{JSON.stringify(job.arguments)}</p>{job.result && <pre className="media-analysis">{JSON.stringify(job.result, null, 2)}</pre>}</article>)}{!data.jobs.length && <p className="description">No runner jobs queued.</p>}</section>
+      <section className="media-jobs">{data.jobs.map((job) => <article key={job.id}><div><strong>{job.tool}</strong><span>{job.state}</span></div><p>{JSON.stringify(job.arguments)}</p>{job.result && <pre className="media-analysis">{JSON.stringify(job.result, null, 2)}</pre>}</article>)}{!data.jobs.length && <p className="empty-state">No jobs yet. Queued jobs and their results appear here.</p>}</section>
     </>
   );
 }

@@ -24,7 +24,7 @@ function MemoryPage({ memories, form, setForm, onSave, onDelete }) {
             <footer>Importance {memory.importance} · {memory.source}<button onClick={() => onDelete(memory)}>Forget</button></footer>
           </article>
         ))}
-        {memories.length === 0 && <p className="description">No long-term memories stored.</p>}
+        {memories.length === 0 && <p className="empty-state">Nothing remembered yet. Save a fact or preference above, or pin a chat message, and NEXUS will use it in later conversations.</p>}
       </section>
     </>
   );

@@ -10,6 +10,7 @@ import Icon from "./components/Icon.jsx";
 import Logo from "./components/Logo.jsx";
 import { ensureGuestSession, requestJson, streamJsonEvents, streamChat } from "./api/client.js";
 import AccessGate from "./components/AccessGate.jsx";
+import BriefingPage from "./pages/BriefingPage.jsx";
 import ChatPage from "./pages/ChatPage.jsx";
 import MemoryPage from "./pages/MemoryPage.jsx";
 import ProjectsPage from "./pages/ProjectsPage.jsx";
@@ -50,27 +51,41 @@ function App() {
   const [messages, setMessages] = useState([]);
   const [conversations, setConversations] = useState([]);
   const [conversationId, setConversationId] = useState(null);
-  const [sidebarWidth, setSidebarWidth] = useState(() => {
-    const stored = Number(window.localStorage.getItem("nexus_sidebar_width"));
-    return Number.isFinite(stored) && stored >= 220 && stored <= 420 ? stored : 270;
-  });
-  const [sidebarCompact, setSidebarCompact] = useState(
-    () => window.localStorage.getItem("nexus_sidebar_compact") === "true"
-  );
   const [theme, setTheme] = useState(() => {
     try {
-      const stored = window.localStorage.getItem("nexus_theme");
-      return stored === "light" ? "light" : "dark";
+      return window.localStorage.getItem("nexus_theme") === "dark" ? "dark" : "light";
     } catch {
-      return "dark";
+      return "light";
     }
   });
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === "light") root.dataset.theme = "light";
+    if (theme === "dark") root.dataset.theme = "dark";
     else delete root.dataset.theme;
   }, [theme]);
+  // The moment the operator last left NEXUS, so the Briefing can say what happened since.
+  const [lastSeen] = useState(() => {
+    try {
+      const stored = window.localStorage.getItem("nexus_last_seen");
+      const parsed = stored ? new Date(stored) : null;
+      return parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    const mark = () => {
+      try { window.localStorage.setItem("nexus_last_seen", new Date().toISOString()); } catch { /* storage unavailable */ }
+    };
+    const onVisibility = () => { if (document.visibilityState === "hidden") mark(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", mark);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", mark);
+    };
+  }, []);
   const [selectedConversationIds, setSelectedConversationIds] = useState(() => new Set());
   const [conversationSearch, setConversationSearch] = useState("");
   const [conversationView, setConversationView] = useState("active");
@@ -81,15 +96,18 @@ function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const routedPage = pageForPath(location.pathname);
-  const activePage = routedPage ?? "command";
+
   const queryClient = useQueryClient();
   const { confirm, prompt, toast } = useFeedback();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
-  const [workspaceOpen, setWorkspaceOpen] = useState(() => pageForPath(window.location.pathname) !== "command");
   const [publicMode, setPublicMode] = useState(false);
   const publicModeRef = useRef(false);
   const [publicLimits, setPublicLimits] = useState(null);
+  // The public service is chat only, so its home route shows the chat.
+  const activePage = publicMode ? "command" : (routedPage ?? "briefing");
+  const [conversationsOpen, setConversationsOpen] = useState(false);
+  const [spend, setSpend] = useState(null);
   const [usage, setUsage] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
@@ -169,6 +187,7 @@ function App() {
     await runPageLoad("Loading conversation", async () => {
       const data = await requestJson(`/api/conversations/${id}`);
       setSidebarOpen(false);
+      setConversationsOpen(false);
       setConversationId(id);
       setMessages(data.messages || []);
     });
@@ -407,6 +426,15 @@ function App() {
     });
   }
 
+  async function loadSpend() {
+    setSpend(await requestJson("/api/usage/spend"));
+  }
+
+  async function loadBriefing() {
+    await Promise.all([loadSafety(), loadAutomations(), loadSpend(), loadOperations(), loadRunner()]);
+    await queryClient.invalidateQueries({ queryKey: ["approvals"] });
+  }
+
   async function loadAutomations() {
     const [jobsData, historyData] = await Promise.all([
       requestJson("/api/automations"),
@@ -429,6 +457,7 @@ function App() {
   }
 
   const pageLoaders = {
+    briefing: loadBriefing,
     projects: loadProjects,
     agents: loadAgents,
     orchestration: loadAgents,
@@ -466,7 +495,7 @@ function App() {
 
   const visitedPathRef = useRef(location.pathname);
   useEffect(() => {
-    setDocumentTitle(activePage === "command" ? "NEXUS" : `${LABEL_BY_PAGE[activePage]} · NEXUS`);
+    setDocumentTitle(`${LABEL_BY_PAGE[activePage] || "NEXUS"} · NEXUS`);
     if (visitedPathRef.current === location.pathname) return;
     visitedPathRef.current = location.pathname;
     loadPage(activePage);
@@ -505,7 +534,7 @@ function App() {
     const results = await Promise.allSettled([
       loadSystem(), loadConversations(), loadMemories(), loadProjects(),
       loadSafety(), loadIntegrations(), loadProviderConnections(), loadAgents(), loadAutomations(), loadModels(), loadMedia(), loadRunner(), loadOperations(),
-      loadContacts(),
+      loadContacts(), loadSpend(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length) {
@@ -605,7 +634,7 @@ function App() {
       });
       await Promise.all([loadSafety(), loadProjects()]);
       await queryClient.invalidateQueries({ queryKey: ["approvals"] });
-      toast(approved ? "Approval granted" : "Request denied", { tone: approved ? "success" : "" });
+      toast(approved ? "Approved. The action is running." : "Rejected. Nothing ran.", { tone: approved ? "success" : "" });
     });
   }
 
@@ -652,6 +681,7 @@ function App() {
 
   function newConversation() {
     setSidebarOpen(false);
+    setConversationsOpen(false);
     clearConversationSelection();
     setConversationId(null);
     setMessages([]);
@@ -662,50 +692,11 @@ function App() {
     const next = theme === "light" ? "dark" : "light";
     setTheme(next);
     try {
-      if (next === "dark") window.localStorage.removeItem("nexus_theme");
+      if (next === "light") window.localStorage.removeItem("nexus_theme");
       else window.localStorage.setItem("nexus_theme", next);
     } catch {
       // Storage can be unavailable in private windows; the choice still applies this session.
     }
-  }
-
-  function updateSidebarWidth(value) {
-    const width = Math.min(420, Math.max(220, Math.round(Number(value))));
-    setSidebarWidth(width);
-    window.localStorage.setItem("nexus_sidebar_width", String(width));
-  }
-
-  function startSidebarResize(event) {
-    if (sidebarCompact || event.button !== 0) return;
-    event.preventDefault();
-    const handle = event.currentTarget;
-    handle.setPointerCapture(event.pointerId);
-    const move = (moveEvent) => updateSidebarWidth(moveEvent.clientX);
-    const stop = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", stop);
-      handle.removeEventListener("pointercancel", stop);
-      document.body.classList.remove("resizing");
-    };
-    document.body.classList.add("resizing");
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", stop);
-    handle.addEventListener("pointercancel", stop);
-  }
-
-  function nudgeSidebarWidth(event) {
-    if (sidebarCompact) return;
-    const step = event.shiftKey ? 40 : 10;
-    if (event.key === "ArrowLeft") { event.preventDefault(); updateSidebarWidth(sidebarWidth - step); }
-    if (event.key === "ArrowRight") { event.preventDefault(); updateSidebarWidth(sidebarWidth + step); }
-  }
-
-  function toggleSidebarCompact() {
-    setSidebarCompact((current) => {
-      const next = !current;
-      window.localStorage.setItem("nexus_sidebar_compact", String(next));
-      return next;
-    });
   }
 
   function switchConversationView(view) {
@@ -832,15 +823,16 @@ function App() {
     void updateConversation(conversation, { title });
   }
 
-  async function sendMessage(transcribedMessage = null) {
+  async function sendMessage(transcribedMessage = null, { fresh = false } = {}) {
     const text = typeof transcribedMessage === "string" ? transcribedMessage : message;
     if (!text.trim() || loading) return;
+    const targetConversationId = fresh ? null : conversationId;
 
     const stamp = Date.now();
     const pendingId = `pending-${stamp}`;
     const streamId = `stream-${stamp}`;
     setMessages((current) => [
-      ...current,
+      ...(fresh ? [] : current),
       { id: pendingId, role: "user", content: text },
       { id: streamId, role: "assistant", content: "", streaming: true, tools: [] },
     ]);
@@ -859,7 +851,7 @@ function App() {
       const [provider, ...modelParts] = selectedModel.split(":");
       await streamChat({
         message: text,
-        conversation_id: conversationId,
+        conversation_id: targetConversationId,
         provider: provider || undefined,
         model: modelParts.join(":") || undefined,
       }, {
@@ -908,6 +900,14 @@ function App() {
       chatAbortRef.current = null;
       setLoading(false);
     }
+  }
+
+  // From the Briefing: open the chat and send the request as a new conversation.
+  function askFromBriefing(text) {
+    setConversationId(null);
+    clearConversationSelection();
+    navigate(PATH_BY_PAGE.command);
+    void sendMessage(text, { fresh: true });
   }
 
   function stopGenerating() {
@@ -1082,7 +1082,7 @@ function App() {
     );
   }
 
-  if (routedPage === null || (publicMode && routedPage !== "command")) {
+  if (routedPage === null || (publicMode && routedPage !== "briefing")) {
     return <Navigate to="/" replace />;
   }
 
@@ -1090,44 +1090,16 @@ function App() {
     return <AccessGate onSubmit={signIn} error={authError} />;
   }
 
-  return (
-    <div className="app">
-      <a className="skip-link" href="#main-content">Skip to content</a>
-      {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
-      <aside
-        className={`${sidebarCompact ? "sidebar sidebar-compact" : "sidebar"}${sidebarOpen ? " open" : ""}`}
-        style={{ "--sidebar-width": `${sidebarWidth}px` }}
-      >
-        <div className="brand">
-          <Logo />
-          <div className="brand-name">
-            <h1>NEXUS</h1>
-            <span>{publicMode ? "Free AI chat" : "Personal AI OS"}</span>
-          </div>
-          <button
-            type="button"
-            className="icon-button sidebar-collapse"
-            onClick={toggleSidebarCompact}
-            aria-pressed={sidebarCompact}
-            aria-label={sidebarCompact ? "Show conversations" : "Hide conversations"}
-            title={sidebarCompact ? "Show conversations" : "Hide conversations"}
-          >
-            <Icon name="sidebar" />
-          </button>
-        </div>
-
-        <button
-          className="new-chat"
-          onClick={newConversation}
-        >
-          <Icon name="plus" size={16} />
-          <span>New chat</span>
+  const chatPanel = (
+    <aside className={conversationsOpen ? "conversations open" : "conversations"} aria-label="Conversations">
+      <div className="conversations-head">
+        <h3>Conversations</h3>
+        <button type="button" className="btn small primary" onClick={newConversation}>
+          <Icon name="plus" size={14} /><span>New</span>
         </button>
-
+        <button type="button" className="icon-button conversations-close" onClick={() => setConversationsOpen(false)} aria-label="Close conversations"><Icon name="close" /></button>
+      </div>
         <div className="conversation-list">
-          <p className="sidebar-label">
-            Conversations
-          </p>
 
           <div className="conversation-filters">
             <input
@@ -1327,97 +1299,91 @@ function App() {
             </div>
           ))}
         </div>
+    </aside>
+  );
 
-        <nav aria-label="NEXUS sections">
-          {!publicMode && NAV_GROUPS.slice(0, 1).flatMap((group) => group.items).map((item) => renderNavLink(item))}
-          {!publicMode && <details
-            className="workspace-menu"
-            open={workspaceOpen}
-            onToggle={(event) => setWorkspaceOpen(event.currentTarget.open)}
-          >
-            <summary>
-              Workspace & tools
-              {pendingApprovalCount > 0 && !workspaceOpen && (
-                <span className="nav-badge" aria-label={`${pendingApprovalCount} pending approvals`}>{pendingApprovalCount}</span>
-              )}
-            </summary>
-            {NAV_GROUPS.slice(1).map((group) => (
+  return (
+    <div className={publicMode ? "app public" : "app"}>
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      {(sidebarOpen || conversationsOpen) && <div className="scrim" onClick={() => { setSidebarOpen(false); setConversationsOpen(false); }} aria-hidden="true" />}
+      {!publicMode && (
+        <aside className={sidebarOpen ? "rail open" : "rail"}>
+          <div className="brand">
+            <Logo />
+            <div className="brand-name">
+              <strong>NEXUS</strong>
+              <span>Business operations</span>
+            </div>
+          </div>
+          <nav aria-label="NEXUS sections">
+            {NAV_GROUPS.map((group, index) => (
               <div className="nav-group" key={group.label}>
-                <p className="nav-group-label">{group.label}</p>
+                {index > 0 && <p className="nav-group-label">{group.label}</p>}
                 {group.items.map((item) => renderNavLink(item))}
               </div>
             ))}
-          </details>}
-        </nav>
-
-        <div className="sidebar-footer">
-          <div className="sidebar-status" role="status">
-            <span
-              className={
-                backendOnline
-                  ? "status-dot online"
-                  : "status-dot offline"
-              }
-            />
-            {backendOnline ? "Online" : "Offline"}
-          </div>
-          <div className="sidebar-footer-actions">
+          </nav>
+          <div className="rail-foot">
+            <span className="rail-status" role="status">
+              <span className={backendOnline ? "state state-ok" : "state state-bad"}><i aria-hidden="true" />{backendOnline ? "Connected" : "Offline"}</span>
+            </span>
             <button
               type="button"
-              className="icon-button theme-toggle"
+              className="icon-button"
               onClick={cycleTheme}
               aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
               title={theme === "light" ? "Dark theme" : "Light theme"}
             >
               <Icon name={theme === "light" ? "moon" : "sun"} size={16} />
             </button>
-            {authRequired && <button className="sign-out" onClick={signOut}>Sign out</button>}
+            {authRequired && <button className="link-button" onClick={signOut}>Sign out</button>}
           </div>
-        </div>
-        {!sidebarCompact && (
-          <div
-            className="sidebar-resize"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize sidebar"
-            aria-valuemin={220}
-            aria-valuemax={420}
-            aria-valuenow={sidebarWidth}
-            tabIndex={0}
-            onPointerDown={startSidebarResize}
-            onKeyDown={nudgeSidebarWidth}
-            onDoubleClick={() => updateSidebarWidth(280)}
-          />
-        )}
-      </aside>
+        </aside>
+      )}
 
-      <main className="main" id="main-content" tabIndex={-1}>
-        <div className="workspace-toolbar">
-          {activePage !== "command" && (
-            <button className="toolbar-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>
+      <div className="workspace">
+        <header className="topbar">
+          {!publicMode && <button className="icon-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>}
+          {publicMode && (
+            <div className="brand">
+              <Logo />
+              <div className="brand-name"><strong>NEXUS</strong><span>Free AI chat</span></div>
+            </div>
           )}
-          <button className="toolbar-button" onClick={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K">
+          <button className="command-search" onClick={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K">
             <Icon name="search" size={16} />
-            <span>Search & commands</span><kbd>Ctrl K</kbd>
+            <span>Go to a page, conversation or action</span><kbd>Ctrl K</kbd>
           </button>
-          {!publicMode && <button
-            className={pendingApprovalCount ? "toolbar-button attention" : "toolbar-button"}
-            onClick={() => setApprovalsOpen(true)}
-            aria-label={`Approvals, ${pendingApprovalCount} pending`}
-          >
-            <Icon name="shield" size={16} />
-            <span>Approvals</span>
-            {pendingApprovalCount > 0 && <span className="nav-badge">{pendingApprovalCount}</span>}
-          </button>}
-        </div>
+          {!publicMode && (
+            <button
+              className={pendingApprovalCount ? "btn attention" : "btn"}
+              onClick={() => setApprovalsOpen(true)}
+              aria-label={`Approvals, ${pendingApprovalCount} waiting`}
+            >
+              <Icon name="shield" size={16} />
+              <span>Approvals</span>
+              <span className="count">{pendingApprovalCount}</span>
+            </button>
+          )}
+          {publicMode && (
+            <button type="button" className="icon-button" onClick={cycleTheme} aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}>
+              <Icon name={theme === "light" ? "moon" : "sun"} size={16} />
+            </button>
+          )}
+          <button className="btn primary" onClick={() => { newConversation(); openPage("command"); }}>
+            <Icon name="plus" size={16} /><span>New chat</span>
+          </button>
+        </header>
+
         <CommandPalette
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}
           commands={[
             { id: "new-chat", group: "Action", label: "New chat", run: () => { newConversation(); openPage("command"); } },
-            ...(publicMode ? [] : [{ id: "approvals", group: "Action", label: "Review pending approvals", hint: pendingApprovalCount ? `${pendingApprovalCount} pending` : "", run: () => setApprovalsOpen(true) }]),
+            ...(publicMode ? [] : [{ id: "approvals", group: "Action", label: "Review what needs sign-off", hint: pendingApprovalCount ? `${pendingApprovalCount} waiting` : "", run: () => setApprovalsOpen(true) }]),
+            { id: "theme", group: "Action", label: theme === "light" ? "Switch to dark theme" : "Switch to light theme", run: cycleTheme },
             ...(publicMode ? [] : NAV_GROUPS).flatMap((group) => group.items.map((item) => ({
-              id: `page-${item.id}`, group: group.label, label: item.label, run: () => openPage(item.id),
+              id: `page-${item.id}`, group: "Page", label: item.label, run: () => openPage(item.id),
             }))),
             ...conversations.filter((item) => !item.deleted_at).slice(0, 50).map((item) => ({
               id: `conversation-${item.id}`, group: "Conversation", label: item.title,
@@ -1433,15 +1399,33 @@ function App() {
           onDecide={decideApproval}
           onOpenActivity={() => openPage("activity")}
         />
-        {!networkOnline && <section className="app-status error" aria-live="polite">Device offline. The installed NEXUS shell remains available and will reconnect automatically.</section>}
-        {(initialLoading || pageLoading || appError) && (
-          <section className={appError ? "app-status error" : "app-status loading"} aria-live="polite">
-            <span>{appError || pageLoading || "Loading NEXUS data..."}</span>
-            {appError && <button onClick={() => void refreshAll()}>Retry all</button>}
-            {appError && <button className="dismiss" onClick={() => setAppError("")}>Dismiss</button>}
-          </section>
-        )}
-        {activePage === "memory" ? (
+
+        <main className={activePage === "command" ? "main main-chat" : "main"} id="main-content" tabIndex={-1}>
+          {!networkOnline && <section className="app-status error" aria-live="polite">This device is offline. NEXUS reconnects on its own when the network returns.</section>}
+          {(pageLoading || appError) && (
+            <section className={appError ? "app-status error" : "app-status loading"} aria-live="polite">
+              <span>{appError || `${pageLoading}…`}</span>
+              {appError && <button className="btn small" onClick={() => void refreshAll()}>Retry</button>}
+              {appError && <button className="btn small" onClick={() => setAppError("")}>Dismiss</button>}
+            </section>
+          )}
+          {activePage === "briefing" ? (
+            <BriefingPage
+              approvals={pendingApprovals.data?.approvals || approvals}
+              approvalsLoading={pendingApprovals.isLoading}
+              audit={audit}
+              automations={automations}
+              automationHistory={automationHistory}
+              spend={spend}
+              operations={operations}
+              runner={runnerData}
+              lastSeen={lastSeen}
+              loading={initialLoading}
+              onDecide={decideApproval}
+              onOpen={openPage}
+              onAsk={askFromBriefing}
+            />
+          ) : activePage === "memory" ? (
           <MemoryPage
             memories={memories}
             form={memoryForm}
@@ -1491,33 +1475,37 @@ function App() {
         ) : activePage === "operations" ? (
           <OperationsPage data={operations} system={system} onRefresh={loadOperations} />
         ) : (
-          <ChatPage
-            messages={messages}
-            models={modelCatalog.models || []}
-            selectedModel={selectedModel}
-            setSelectedModel={setSelectedModel}
-            projects={projects}
-            message={message}
-            setMessage={setMessage}
-            onSend={sendMessage}
-            onStop={stopGenerating}
-            onKeyDown={handleKeyDown}
-            loading={loading}
-            recording={recording}
-            onRecord={startRecording}
-            onStopRecording={() => stopRecording(false)}
-            onCancelRecording={() => stopRecording(true)}
-            onDelete={deleteChatMessage}
-            onPin={pinChatMessage}
-            onProject={addChatMessageToProject}
-            onIntegrate={integrateChatMessage}
-            publicMode={publicMode}
-            usage={usage}
-            limits={publicLimits}
-            onOpenSidebar={() => setSidebarOpen(true)}
-          />
-        )}
-      </main>
+            <div className="chat-layout">
+              {chatPanel}
+              <ChatPage
+                messages={messages}
+                models={modelCatalog.models || []}
+                selectedModel={selectedModel}
+                setSelectedModel={setSelectedModel}
+                projects={projects}
+                message={message}
+                setMessage={setMessage}
+                onSend={(text) => sendMessage(text)}
+                onStop={stopGenerating}
+                onKeyDown={handleKeyDown}
+                loading={loading}
+                recording={recording}
+                onRecord={startRecording}
+                onStopRecording={() => stopRecording(false)}
+                onCancelRecording={() => stopRecording(true)}
+                onDelete={deleteChatMessage}
+                onPin={pinChatMessage}
+                onProject={addChatMessageToProject}
+                onIntegrate={integrateChatMessage}
+                publicMode={publicMode}
+                usage={usage}
+                limits={publicLimits}
+                onOpenSidebar={() => setConversationsOpen(true)}
+              />
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

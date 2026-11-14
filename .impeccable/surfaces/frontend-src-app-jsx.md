@@ -2,23 +2,25 @@
 version: 1
 slug: "frontend-src-app-jsx"
 primary_target: "frontend/src/App.jsx"
-related_targets: ["frontend/src/App.css","frontend/src/pages/ChatPage.jsx"]
+related_targets: ["frontend/src/App.css","frontend/src/pages/ChatPage.jsx","frontend/src/pages/BriefingPage.jsx"]
 ---
 
-# NEXUS app shell and chat (Operate)
+# NEXUS app shell, Briefing and chat (Operate)
 
-Scope: the whole NEXUS operator app and public guest chat. Mode: Operate. Audience: Garret as daily operator and recruiters on the public guest chat, weighted equally.
+Scope: the whole NEXUS operator app and the public guest chat. Mode: Operate. Audience: the owner-operator running a business through NEXUS; guests on the public chat. Home is the Briefing; chat is one keystroke away. Team accounts and customer workspaces are later milestones and are not built here.
 
 ## Direction contract
 
-THESIS: A bold, dark, modern command surface at the craft level of Linear, Vercel, and Raycast; replaces the earlier card-catalog metaphor the user found gimmicky and dated.
+THESIS: A business operations screen set on a visible construction grid, where the figures that need the operator are built cell by cell at monumental size. Refuses the dark sidebar-and-chat AI clone with a glow behind a greeting.
 
-OWN-WORLD: Near-black frame, inset rounded work panel, Inter type, one indigo-violet accent for selection, focus, and primary actions, tinted status pills, gradient N mark.
+OWN-WORLD: Near-white ground ruled with faint blue grid hairlines; white panels with square corners and blue hairline borders; ink text in one neutral grotesque with mono reference numbers; one saturated blue for selection, primary action and the one accent plane; amber, red and green only for waiting, blocked or failed, and clean states, each with a word and a shape.
 
-STORY: The guest sees a current, premium AI product and starts chatting in one step; the operator works fast with every tool one step away and always sees what waits for approval.
+STORY: The operator opens NEXUS and reads four constructed figures: what needs sign-off, what ran since the last visit, what failed or was blocked, and spend against the cap. They clear approvals in place, then ask or run anything.
 
-FIRST VIEWPORT: Sidebar with mark, white New chat, search, quiet date groups, tools menu, status and theme switch. Inset panel: model picker top left, search and approvals top right, large welcome heading over an accent glow, rounded composer with accent focus ring, four suggestion cards.
+FIRST VIEWPORT: Left rail with NEXUS mark and navigation (Briefing, Chat, Approvals with count, Automations, Agents, then Workspace and System groups). Top bar with page title, command search (Ctrl K) and New chat. Below, a four-cell figure row of grid-built numerals; the sign-off cell becomes the blue accent plane when anything waits. Under it, the sign-off queue and activity log with a "since you were last here" rule on the left, spend capacity, systems and automations on the right.
 
-FORM: seed: none (pinned). "Prefer dark / modern tech look" (Linear, Vercel, Raycast); "Too plain / not bold enough"; "Looks like it was behind time".
+SIGNATURE INTERACTION: Grid-constructed numerals assemble cell by cell when a figure loads or changes; reduced motion shows them complete.
+
+FORM: Grid Specimen (gridded type specimen), a dealt challenger adopted by the user on the second hand. seed:62085ea0270aad8a
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

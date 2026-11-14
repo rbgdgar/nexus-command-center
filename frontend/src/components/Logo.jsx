@@ -1,20 +1,10 @@
-import { useId } from "react";
-
-// NEXUS mark: a gradient tile with a geometric N whose diagonal is the bright stroke.
-function Logo({ size = 30 }) {
-  const id = useId();
+// NEXUS mark: an N built on the construction grid, outer corners cut on the diagonal.
+function Logo({ size = 28 }) {
   return (
     <span className="logo" aria-hidden="true">
-      <svg viewBox="0 0 32 32" width={size} height={size}>
-        <defs>
-          <linearGradient id={`${id}-tile`} x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#7c6cff" />
-            <stop offset="1" stopColor="#4338ca" />
-          </linearGradient>
-        </defs>
-        <rect width="32" height="32" rx="8" fill={`url(#${id}-tile)`} />
-        <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="none" stroke="#ffffff" strokeOpacity="0.18" />
-        <path d="M10 22V10l12 12V10" fill="none" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <svg viewBox="0 0 28 28" width={size} height={size}>
+        <rect width="28" height="28" fill="var(--blue)" />
+        <path d="M6 22V7.500L7.500 6H10.500L18 15V6h4v14.500L20.500 22H17.500L10 13v9Z" fill="#fff" />
       </svg>
     </span>
   );

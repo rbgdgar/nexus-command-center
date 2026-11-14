@@ -23,24 +23,22 @@ function ApprovalsDrawer({ open, onClose, approvals, loading, onDecide, onOpenAc
       {open && (
         <div className="approvals-drawer-body">
           <header>
-            <div>
-              <h3 id="approvals-drawer-title">Pending approvals</h3>
-            </div>
-            <button className="drawer-close" onClick={onClose} aria-label="Close approvals"><Icon name="close" /></button>
+            <h3 id="approvals-drawer-title">Needs your sign-off</h3>
+            <button className="icon-button" onClick={onClose} aria-label="Close approvals"><Icon name="close" /></button>
           </header>
           <p className="description">
-            Review exactly which tool will run and with which arguments. Runner, messaging,
-            Terraform, and privileged actions also need your approval passphrase.
+            Each request shows the exact tool and arguments. Nothing runs until you approve it.
+            Runner, messaging, Terraform and privileged actions also ask for your approval passphrase.
           </p>
           {loading && approvals.length === 0 && <p className="description">Loading approvals…</p>}
           {!loading && approvals.length === 0 && (
-            <p className="empty-state">Nothing is waiting for you. New requests appear here automatically.</p>
+            <p className="empty-state">Nothing is waiting for you. New requests appear here on their own.</p>
           )}
-          <div className="approval-grid">
+          <div className="approval-list">
             {approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} />)}
           </div>
           <button className="link-button" onClick={() => { onClose(); onOpenActivity(); }}>
-            Open full audit log
+            Open the full activity log
           </button>
         </div>
       )}

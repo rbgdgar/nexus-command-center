@@ -1,57 +1,72 @@
-# NEXUS design system: Dark command surface
+# NEXUS design system: Grid Specimen
 
-A bold, dark, modern product UI in the vein of Linear, Vercel, and Raycast (direction pinned by the user on 2026-11-12). A near-black frame holds the sidebar; the work happens on an inset, rounded panel; one indigo-violet accent carries selection, focus, and the primary action. Source of truth: `frontend/src/App.css` (`:root` tokens).
+A business operations tool set on a visible construction grid. The ground is near-white and ruled with faint blue hairlines; work sits on white, square-cornered panels; the figures that need the operator are built cell by cell at large size. Direction chosen by the user on 2026-11-15, replacing the dark command surface. Source of truth: `frontend/src/App.css` (`:root` tokens).
 
 ## World
 
-- **Frame**: `--drawer` near-black, holding the sidebar and surrounding the work panel with an 8px gutter.
-- **Work panel**: `.main` is an inset panel (`--panel`, 1px `--line`, `--radius-l`), flush to the edges on phones.
-- **Accent glow**: a soft radial `--glow` sits behind the welcome heading; the composer gets an accent focus ring.
-- **Mark**: `components/Logo.jsx` and `public/nexus-icon.svg`: indigo-to-violet gradient tile with a geometric N.
+- **Ground**: `.workspace` carries the grid, two 1px `--grid` gradients on a `--cell` (24px) module over `--ground`.
+- **Panels**: `--panel` with a 1px `--line` border and no radius. The figure row and page heads use a `--blue` hairline.
+- **Signature**: `components/GridNumeral.jsx` draws figures on a 5x7 cell matrix with outer corners cut on the diagonal. Cells assemble in sequence when a figure loads or changes; reduced motion shows them complete.
+- **Accent plane**: one per screen at most. On the Briefing the sign-off figure fills with `--blue` only while something is waiting.
+- **Mark**: `components/Logo.jsx` and `public/nexus-icon.svg`, a cut-corner N on a blue square.
 
 ## Colors
 
-Dark is the default; the sidebar switch sets `data-theme="light"` (stored as `nexus_theme`).
+Light is the default (an operator at a desk in daylight). The rail switch sets `data-theme="dark"`, stored as `nexus_theme`.
 
 | Token | Job |
 | --- | --- |
-| `--rule` (accent) | Active nav dot, pinned group label, suggestion labels, focus ring tint, quota ticks, stream cursor |
-| `--primary` / `--on-primary` | Accent-filled actions: send, primary page actions, approve |
-| `--stock` | New chat button (white on dark, ink on light) |
-| `--blue` | Links, focus outline, selection |
-| `--ok` / `--warn` / `--danger` (+ `-soft`) | Status pills and dots: ready, needs setup or awaiting approval, blocked |
-| `--drawer*`, `--panel`, `--card`, `--card-sunk`, `--line*`, `--ink*` | Surfaces, hairlines, text ranks |
+| `--blue`, `--blue-ink`, `--blue-soft`, `--on-blue` | Selection, primary action, links, section headings, focus ring, the accent plane |
+| `--ground`, `--grid`, `--panel`, `--sunk` | Page ground, grid lines, panels, table heads and inset areas |
+| `--ink`, `--ink-2`, `--ink-3` | Text ranks: primary, secondary, labels and hints |
+| `--line`, `--line-soft` | Panel borders, row rules |
+| `--wait` / `--wait-soft` | Waiting on someone: needs sign-off, needs setup |
+| `--bad` / `--bad-soft` | Failed or blocked |
+| `--ok` / `--ok-soft` | Ran clean, ready, connected |
+| `--off` | Paused, not configured, rejected by the operator |
+
+State colour never appears outside a state.
+
+## State vocabulary
+
+`components/StatePill.jsx` with `format.js` (`stateTone`, `stateLabel`). Every state is a word plus a shape: square for clean, triangle for waiting, octagon for failed or blocked, hollow square for off. API words are translated to plain ones ("executed" reads "Ran", "setup_required" reads "Needs setup"). A rejection by the operator is "off", never a failure.
 
 ## Typography
 
-Inter Variable for everything (`cv11`, `ss03`), JetBrains Mono Variable for code, both self-hosted via `@fontsource` so the PWA works offline.
+Inter Variable for all text (`cv11`, `ss03`), JetBrains Mono Variable for reference numbers, times, money and code. Both self-hosted through `@fontsource` so the installed app works offline.
 
 | Token | Size | Use |
 | --- | --- | --- |
-| `--t-s` | 0.78rem | Meta, labels, hints |
+| `--t-xs` | 0.75rem | Table heads, hints, group labels |
+| `--t-s` | 0.8125rem | Section headings (uppercase, tracked, blue), states, secondary controls |
 | `--t-m` | 0.875rem | Body and controls |
-| `--t-l` | 1rem | Model picker, card titles |
-| `--t-xl` | 1.625rem | Page titles |
-| `--t-xxl` | 2.75rem | Welcome heading |
+| `--t-l` | 1rem | Item titles, composer |
+| `--t-xl` | 1.5rem | Page titles |
 
-Headings run 700–750 with tight tracking (-0.02 to -0.03em).
+Display figures are not type: they are `GridNumeral` at 4.5rem tall (3rem in compact rows).
+
+## Layout
+
+- **Shell**: 232px rail (brand, Daily / Workspace / System groups, status and theme), sticky 56px top bar (command search, Approvals with count, New chat), then the page.
+- **Pages**: `.page-head` (title, one sentence, optional actions) over sections. Each section is a `.section-head` and then a table, a list of panels, or an empty state.
+- **Briefing** (`pages/BriefingPage.jsx`): four figures, then the sign-off queue and activity log beside spend cap, systems and next automations. The log marks where the operator was last here.
+- **Chat**: conversations panel (288px) beside the thread; composer pinned to the bottom.
+- **Narrow screens**: below 860px the rail and the conversations panel become drawers; below 1100px the Briefing stacks and figures go two by two.
 
 ## Components
 
-- **Sidebar**: brand row (mark, NEXUS, collapse), white New chat, search and sort, segmented Active/Archive/Deleted, quiet sticky date labels, conversation rows (open row raised; actions overlay on hover), tools menu, footer with status and theme switch, drag/keyboard resize handle.
-- **Composer**: rounded card with lift shadow; accent focus ring; voice and accent send/stop buttons; hint row (guest: tally quota meter).
-- **Suggestion card**: accent label, title, one-line prompt; lifts on hover.
-- **Message**: assistant reply under a small label line; user message as a raised bubble.
-- **Model picker**: text button with caret; popover with search and sticky group labels.
-- **Status pill**: rounded, tinted `-soft` background with the state colour (operations cards, model matrix, runtime badge).
-- **Tool chip**: pill; dotted border = awaiting approval, struck text = blocked, red = failed.
-- **Cards and overlays**: `--card`, 1px `--line`, inset top highlight; dialogs, command palette, approvals drawer use `--shadow-pop`.
+- **Buttons** `.btn`: blue outline by default, `.primary` filled, `.small`, `.attention` (amber, used when approvals wait). `.link-button` for in-line navigation.
+- **Tables** `table.log` in `.table-scroll`: sunk head, hairline rows, mono `num` and `ref` cells, `row-actions` on the right.
+- **Approval** `.approval`: reference, waiting state with how long it has been held, the proposed action, arguments as a definition list, then Approve and run / Reject.
+- **Key-value rows** `.kv`: label with optional small detail on the left, value or state on the right.
+- **Empty state** `.empty-state`: dashed panel that says what will appear here and how to make it happen.
+- **Forms**: `.form-row` with labelled `.field`s; `.segmented` for small filters.
+- **Overlays**: approvals drawer, command palette, confirm dialog and toasts use `--shadow-pop` and a blue border.
 
 ## Shape, depth, motion
 
-- Radii: 6 / 8 / 14px; pills 999px.
-- Depth: inset 1px top highlight plus soft dark shadows (`--shadow-card`, `--shadow-lift`, `--shadow-pop`).
-- Motion: expo ease-out; cards rise 8px on entry, popovers pop, the mobile drawer slides; all collapse under `prefers-reduced-motion`.
+- No corner radius anywhere. Depth comes from borders; only overlays cast a shadow.
+- Motion: `--ease` (exponential ease-out). Numeral cells assemble, overlays pop or slide in, drawers slide. Everything is disabled under `prefers-reduced-motion`.
 
 ## Icons
 
@@ -59,7 +74,9 @@ Headings run 700–750 with tight tracking (-0.02 to -0.03em).
 
 ## Rules
 
-- No eyebrow or kicker labels above headings.
-- No retro or physical-object metaphors.
-- State always has a non-colour cue (pill text, dotted, struck).
-- New components take tokens only; no raw hex in components.
+- No kicker or eyebrow labels above headings.
+- No gradients, glows or glass. No retro or physical-object metaphors.
+- Every record the operator may need to cite carries a reference (`AP-…` approvals, `#…` tool runs, `R-…` automation runs).
+- Dates and times go through `format.js`; never print a raw ISO string.
+- New components use tokens only; no raw hex in components.
+- Show honest states: if something is not configured, say so and link to where it is set up.

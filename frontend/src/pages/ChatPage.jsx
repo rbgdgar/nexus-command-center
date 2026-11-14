@@ -119,14 +119,14 @@ function ChatPage({
   return (
     <section className="chat-page">
       <header className="chat-topbar">
-        <button type="button" className="menu-button" onClick={onOpenSidebar} aria-label="Open conversations"><Icon name="menu" /></button>
+        {onOpenSidebar && <button type="button" className="btn small conversations-toggle" onClick={onOpenSidebar}>Conversations</button>}
         <ModelPicker models={models} value={selectedModel} onChange={setSelectedModel} />
       </header>
 
       {messages.length === 0 ? (
         <div className="chat-welcome">
-          <h2>What can I help with?</h2>
-          <p className="chat-welcome-sub">{publicMode ? "Free AI chat. No sign-up needed." : "Chat across your models. Tools act only after you approve them."}</p>
+          <h2>{publicMode ? "Ask NEXUS anything" : "New conversation"}</h2>
+          <p className="chat-welcome-sub">{publicMode ? "Free AI chat. No sign-up needed." : "Ask a question or hand over a task. Anything that writes, sends or runs with privileges waits for your sign-off."}</p>
           <Composer {...composerProps} centered />
           {publicMode && (
             <p className="public-notice">
@@ -135,15 +135,17 @@ function ChatPage({
               <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a>
             </p>
           )}
-          <div className="suggestions">
+          <ul className="suggestions" aria-label="Starting points">
             {(publicMode ? PUBLIC_SUGGESTIONS : SUGGESTIONS).map((item) => (
-              <button key={item.title} type="button" onClick={() => onSend(item.prompt)}>
-                <small>{item.shelf}</small>
-                <strong>{item.title}</strong>
-                <span>{item.prompt}</span>
-              </button>
+              <li key={item.title}>
+                <button type="button" onClick={() => onSend(item.prompt)}>
+                  <strong>{item.title}</strong>
+                  <span>{item.prompt}</span>
+                  <Icon name="chevron" size={16} />
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       ) : (
         <>

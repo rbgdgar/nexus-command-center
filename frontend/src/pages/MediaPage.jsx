@@ -64,7 +64,7 @@ function MediaPage({ providers, jobs, models, onRefresh, onError }) {
   const defaultProvider = configured[0];
   return (
     <>
-      <header className="header"><div><h2>Media Studio</h2><p className="description">Understand images with vision models, or create images and asynchronous videos through configured providers.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh jobs</button></header>
+      <header className="header"><div><h2>Media studio</h2><p className="description">Understand images with vision models, or create images and asynchronous videos through configured providers.</p></div><button className="page-action" onClick={() => void onRefresh()}>Refresh jobs</button></header>
       {working && <p className="media-working">{working}</p>}
       <section className="media-grid">
         <form className="media-form" onSubmit={analyzeImage}>
@@ -99,7 +99,7 @@ function MediaPage({ providers, jobs, models, onRefresh, onError }) {
       <h3 className="section-title">Generation jobs</h3>
       <section className="media-jobs">
         {jobs.map((job) => <article key={job.id}><div><strong>{job.kind} · {job.model}</strong><span>{job.status}</span></div><p>{job.prompt}</p>{job.error && <code>{job.error}</code>}{job.asset_url && <button onClick={() => void openAsset(job)}>Open protected asset</button>}</article>)}
-        {!jobs.length && <p className="description">No media has been generated yet.</p>}
+        {!jobs.length && <p className="empty-state">Nothing generated yet. Images and videos you create appear here.</p>}
       </section>
     </>
   );

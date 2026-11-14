@@ -1,37 +1,36 @@
-// Single source of truth for NEXUS pages, their URLs, and sidebar grouping.
+// Single source of truth for NEXUS pages, their URLs, and rail grouping.
+// The first group is the daily loop; the rest are tools one step away.
 export const NAV_GROUPS = [
   {
-    label: "Chat",
-    items: [{ id: "command", path: "/", label: "Command Center" }],
+    label: "Daily",
+    items: [
+      { id: "briefing", path: "/", label: "Briefing" },
+      { id: "command", path: "/chat", label: "Chat" },
+      { id: "activity", path: "/activity", label: "Approvals & activity" },
+      { id: "automations", path: "/automations", label: "Automations" },
+      { id: "agents", path: "/agents", label: "Agents" },
+    ],
   },
   {
     label: "Workspace",
     items: [
       { id: "projects", path: "/projects", label: "Projects" },
       { id: "memory", path: "/memory", label: "Memory" },
-      { id: "media", path: "/media", label: "Media Studio" },
-      { id: "research", path: "/research", label: "Research" },
       { id: "contacts", path: "/contacts", label: "Contacts" },
-    ],
-  },
-  {
-    label: "Agents",
-    items: [
-      { id: "agents", path: "/agents", label: "Agents" },
+      { id: "research", path: "/research", label: "Research" },
+      { id: "media", path: "/media", label: "Media studio" },
       { id: "orchestration", path: "/orchestration", label: "Orchestration" },
       { id: "routing", path: "/routing", label: "Intent routing" },
-      { id: "automations", path: "/automations", label: "Automations" },
-      { id: "runner", path: "/runner", label: "Local Runner" },
     ],
   },
   {
     label: "System",
     items: [
       { id: "operations", path: "/operations", label: "Operations" },
-      { id: "activity", path: "/activity", label: "Activity / Audit" },
+      { id: "connections", path: "/connections", label: "Connections" },
       { id: "integrations", path: "/integrations", label: "Integrations" },
-      { id: "connections", path: "/connections", label: "Provider Connections" },
-      { id: "voice", path: "/voice", label: "Voice Settings" },
+      { id: "runner", path: "/runner", label: "Local runner" },
+      { id: "voice", path: "/voice", label: "Voice" },
     ],
   },
 ];
