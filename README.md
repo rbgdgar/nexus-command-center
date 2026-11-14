@@ -1,16 +1,23 @@
-# NEXUS Command Center
+# NEXUS
 
-NEXUS is a local-first personal AI operating layer built with FastAPI, React,
-SQLite/PostgreSQL, Ollama, Gemini, and OpenAI-compatible APIs. It includes persistent conversations and memory,
-project retrieval, approval-gated tools, integrations, specialist agents,
-push-to-talk voice, controlled automations, and retryable UI error handling.
+NEXUS is a local-first AI operations layer for running a business: models,
+memory, projects, agents, automations, and a local runner do the work, and a
+human approves every write. It is built with FastAPI, React, SQLite/PostgreSQL,
+Ollama, Gemini, and OpenAI-compatible APIs, and includes persistent conversations
+and memory, project retrieval, approval-gated tools, integrations, specialist
+agents, push-to-talk voice, controlled automations, and retryable UI error handling.
 
-The current implementation baseline is V2.35.0: a chat-first interface with
-streaming markdown replies, a searchable model picker backed by the synced
-OpenRouter catalog (free and frontier models under a hard monthly spend cap),
-self-hosted OmniRoute, FreeLLMAPI, and AirLLM gateways, hardened authentication,
-approvals, and file access, and an optional free public chat mode for anonymous
-guests that runs as a separate, chat-only deployment.
+The current implementation baseline is V2.35.0. The home page is the Briefing:
+what needs sign-off, what ran since the last visit, what failed or was blocked,
+and spend against the monthly cap. Chat is one step away, with streaming
+markdown replies and a searchable model picker backed by the synced OpenRouter
+catalog (free and frontier models under a hard monthly spend cap), self-hosted
+OmniRoute, FreeLLMAPI, and AirLLM gateways. Authentication, approvals, and file
+access are hardened, and an optional free public chat mode for anonymous guests
+runs as a separate, chat-only deployment.
+
+Today NEXUS serves a single owner-operator. Team accounts with roles and
+separate workspaces for customer businesses are planned and not yet built.
 
 The V2.2 Operations Matrix reports which providers and services are ready,
 policy-blocked, or awaiting configuration instead of presenting every catalog
@@ -92,8 +99,10 @@ stores it in protected Media Studio storage rather than exposing a filesystem pa
 
 ## Live deployment and demo status
 
-The existing authenticated NEXUS Command Center is running at
+The existing authenticated NEXUS deployment is running at
 [nexus-command-center-r3h8.onrender.com](https://nexus-command-center-r3h8.onrender.com/).
+It still serves an earlier published build; the Briefing interface described
+below is in this repository and reaches that site at the next approved deploy.
 The protected application uses Gemini for online inference and Neon PostgreSQL
 for persistent data. Its public health endpoint is available at
 [`/health`](https://nexus-command-center-r3h8.onrender.com/health); application
@@ -253,18 +262,33 @@ Setup, limits, and capacity notes are in [`docs/PUBLIC.md`](docs/PUBLIC.md).
 
 ## Interface
 
-The home page is a chat-first workspace: a centered conversation with streaming
-replies, a welcome screen with suggested prompts, and an auto-growing composer
-with voice input and a stop button. Replies render markdown, including tables and
-code blocks with copy buttons; raw HTML from model output is never rendered. The
-model picker at the top searches every configured model, grouped into ready,
-frontier, free, gateway, and local models, and explains why any model is
-unavailable. Tool pages live in the collapsible **Workspace & tools** menu and
-each has its own URL.
+The home page (`/`) is the **Briefing**. Four figures show how many actions need
+sign-off, how many ran clean since the last visit, how many failed or were
+blocked, and the month's spend. Below them are the sign-off queue, where each
+request lists its tool and arguments and can be approved or rejected in place,
+an activity log that marks where you were last here, the spend cap, services
+that need setup, and the next scheduled automations. An ask box starts a new
+chat from the Briefing.
 
-Press `Ctrl+K` (`Cmd+K` on macOS) for the command palette to jump to pages,
-recent conversations, or actions. The **Approvals** button opens an inbox showing
-every pending tool call with its exact arguments.
+**Chat** (`/chat`) keeps conversations in a panel beside the thread, grouped by
+date, with search, archive, and bulk selection. Replies stream as markdown,
+including tables and code blocks with copy buttons; raw HTML from model output
+is never rendered. The model picker searches every configured model, grouped
+into ready, frontier, free, gateway, and local models, and explains why any
+model is unavailable.
+
+The left rail lists every page in three groups (daily, workspace, system), and
+each page has its own URL. Press `Ctrl+K` (`Cmd+K` on macOS) for the command
+palette to jump to pages, recent conversations, or actions. The **Approvals**
+button in the top bar shows the number waiting and opens the queue from any page.
+
+States are always a word plus a shape, never colour alone, and API terms are
+shown in plain language ("Ran", "Needs setup", "Needs sign-off"). The interface
+is light by default with a dark theme, and works at phone width, where the rail
+and the conversation list become drawers. The visual system is described in
+[`DESIGN.md`](DESIGN.md) and the product brief in [`PRODUCT.md`](PRODUCT.md).
+
+The public guest service shows chat only.
 
 ## Installable client and local runner
 
