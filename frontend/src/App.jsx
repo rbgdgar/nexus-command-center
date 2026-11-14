@@ -493,11 +493,14 @@ function App() {
 
     try {
       const [provider, ...modelParts] = selectedModel.split(":");
+      // On the default model, send no explicit choice so the backend can fall back
+      // to the next configured provider if the default one is down.
+      const onDefault = selectedModel === `${modelCatalog.default_provider}:${modelCatalog.default_model}`;
       await streamChat({
         message: text,
         conversation_id: targetConversationId,
-        provider: provider || undefined,
-        model: modelParts.join(":") || undefined,
+        provider: onDefault ? undefined : (provider || undefined),
+        model: onDefault ? undefined : (modelParts.join(":") || undefined),
       }, {
         signal: controller.signal,
         onEvent: (event, data) => {
