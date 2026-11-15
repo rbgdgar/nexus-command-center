@@ -258,6 +258,8 @@ kbd {
 .app-status span { flex: 1; }
 .app-status.error { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
 .app-status.loading { color: var(--ink-2); }
+.app-status.demo { border-color: var(--blue); background: var(--blue-soft); color: var(--ink); font-weight: 400; }
+.app-status.demo strong { font-weight: 650; }
 .main-chat .app-status { margin: 12px 24px 0; }
 
 /* ---------- Page furniture ---------- */

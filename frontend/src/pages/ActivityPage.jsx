@@ -16,7 +16,7 @@ function summarize(value) {
   return entries.map(([key, item]) => `${humanize(key)}: ${typeof item === "string" ? item : JSON.stringify(item)}`).join(" · ");
 }
 
-function ActivityPage({ approvals, audit, onDecide }) {
+function ActivityPage({ approvals, audit, onDecide, readOnly = false }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const rows = audit.filter((item) => {
@@ -38,7 +38,7 @@ function ActivityPage({ approvals, audit, onDecide }) {
         <div className="section-head"><h3 id="activity-waiting">Needs your sign-off</h3><span className="section-note">{approvals.length} waiting</span></div>
         {approvals.length === 0
           ? <p className="empty-state">Nothing is waiting. Writes, messages and privileged actions stop here until you approve them.</p>
-          : <div className="approval-list">{approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} />)}</div>}
+          : <div className="approval-list">{approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} readOnly={readOnly} />)}</div>}
       </section>
 
       <section aria-labelledby="activity-log">

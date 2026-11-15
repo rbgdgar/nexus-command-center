@@ -102,6 +102,8 @@ function App() {
   const [publicMode, setPublicMode] = useState(false);
   const publicModeRef = useRef(false);
   const [publicLimits, setPublicLimits] = useState(null);
+  // Read-only public demo: the server rejects every write, so the UI says so up front.
+  const [demoMode, setDemoMode] = useState(false);
   // The public service is chat only, so its home route shows the chat.
   const activePage = publicMode ? "command" : (routedPage ?? "briefing");
   const [conversationsOpen, setConversationsOpen] = useState(false);
@@ -395,6 +397,7 @@ function App() {
         await refreshPublic();
         return;
       }
+      setDemoMode(Boolean(config.demo_mode));
       setAuthRequired(config.authentication_required);
       if (config.authentication_required && !window.sessionStorage.getItem("nexus_access_token")) {
         setInitialLoading(false);
@@ -1020,11 +1023,17 @@ function App() {
           onClose={() => setApprovalsOpen(false)}
           approvals={pendingApprovals.data?.approvals || []}
           loading={pendingApprovals.isLoading}
+          readOnly={demoMode}
           onDecide={decideApproval}
           onOpenActivity={() => openPage("activity")}
         />
 
         <main className={activePage === "command" ? "main main-chat" : "main"} id="main-content" tabIndex={-1}>
+          {demoMode && (
+            <section className="app-status demo" role="note">
+              <span><strong>Read-only demo with sample data.</strong> You can open every page; nothing here can write, send or run.</span>
+            </section>
+          )}
           {!networkOnline && <section className="app-status error" aria-live="polite">This device is offline. NEXUS reconnects on its own when the network returns.</section>}
           {(pageLoading || appError) && (
             <section className={appError ? "app-status error" : "app-status loading"} aria-live="polite">
@@ -1045,6 +1054,7 @@ function App() {
               runner={runnerData}
               lastSeen={lastSeen}
               loading={initialLoading}
+              readOnly={demoMode}
               onDecide={decideApproval}
               onOpen={openPage}
               onAsk={askFromBriefing}
@@ -1060,7 +1070,7 @@ function App() {
         ) : activePage === "projects" ? (
           <ProjectsPage projects={projects} indexing={indexing} onIndex={indexProject} />
         ) : activePage === "activity" ? (
-          <ActivityPage approvals={approvals} audit={audit} onDecide={decideApproval} />
+          <ActivityPage approvals={approvals} audit={audit} onDecide={decideApproval} readOnly={demoMode} />
         ) : activePage === "integrations" ? (
           <IntegrationsPage integrations={integrations} onRefreshMcp={refreshMcp} />
         ) : activePage === "connections" ? (
@@ -1122,6 +1132,7 @@ function App() {
                 onProject={addChatMessageToProject}
                 onIntegrate={integrateChatMessage}
                 publicMode={publicMode}
+                readOnly={demoMode}
                 usage={usage}
                 limits={publicLimits}
                 onOpenSidebar={() => setConversationsOpen(true)}

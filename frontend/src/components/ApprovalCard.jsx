@@ -8,7 +8,7 @@ function describeValue(value) {
 }
 
 // One request waiting for sign-off: what will run, with which arguments, and the decision.
-function ApprovalCard({ item, onDecide }) {
+function ApprovalCard({ item, onDecide, readOnly = false }) {
   const [passphrase, setPassphrase] = useState("");
   const needsPassphrase = Boolean(item.step_up_required);
   const entries = Object.entries(item.arguments || {});
@@ -36,14 +36,15 @@ function ApprovalCard({ item, onDecide }) {
         ))}
       </dl>
       <form className="approval-actions" onSubmit={approve}>
-        {needsPassphrase && (
+        {needsPassphrase && !readOnly && (
           <label className="approval-passphrase">
             <span>Approval passphrase</span>
             <input type="password" autoComplete="off" required value={passphrase} onChange={(event) => setPassphrase(event.target.value)} />
           </label>
         )}
-        <button type="submit" className="btn primary">Approve and run</button>
-        <button type="button" className="btn" onClick={() => onDecide(item.id, false)}>Reject</button>
+        <button type="submit" className="btn primary" disabled={readOnly}>Approve and run</button>
+        <button type="button" className="btn" disabled={readOnly} onClick={() => onDecide(item.id, false)}>Reject</button>
+        {readOnly && <span className="hint">Decisions are off in the read-only demo.</span>}
       </form>
     </article>
   );

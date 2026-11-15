@@ -2,7 +2,7 @@ import Icon from "./Icon.jsx";
 import { useEffect, useRef } from "react";
 import ApprovalCard from "./ApprovalCard.jsx";
 
-function ApprovalsDrawer({ open, onClose, approvals, loading, onDecide, onOpenActivity }) {
+function ApprovalsDrawer({ open, onClose, approvals, loading, onDecide, onOpenActivity, readOnly = false }) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -35,7 +35,7 @@ function ApprovalsDrawer({ open, onClose, approvals, loading, onDecide, onOpenAc
             <p className="empty-state">Nothing is waiting for you. New requests appear here on their own.</p>
           )}
           <div className="approval-list">
-            {approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} />)}
+            {approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} readOnly={readOnly} />)}
           </div>
           <button className="link-button" onClick={() => { onClose(); onOpenActivity(); }}>
             Open the full activity log

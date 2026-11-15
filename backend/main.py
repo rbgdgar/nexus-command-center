@@ -27,6 +27,7 @@ from backend.app.tools.system_tools import (
     get_disk_usage,
 )
 
+from backend.app.demo import seed_demo_data
 from backend.app.memory.store import (
     initialize_database,
     create_conversation,
@@ -333,6 +334,7 @@ voice_service = VoiceService(
 )
 task_scheduler = TaskScheduler(approval_manager.execute_or_request)
 task_scheduler.initialize()
+seed_demo_data(settings, approval_manager, task_scheduler)
 
 model_discovery = ModelDiscovery()
 model_discovery.initialize()
@@ -800,7 +802,15 @@ async def readiness():
     except Exception as error:
         log_event("readiness_failure", dependency="database", error=str(error))
 
-    checks["model"]["ready"] = model_registry.provider_ready()
+    if settings.demo_mode:
+        # The demo never calls a model provider, so its readiness does not depend on one.
+        checks["model"] = {
+            "ready": True,
+            "provider": "demo",
+            "detail": "Provider calls are intentionally disabled in demo mode",
+        }
+    else:
+        checks["model"]["ready"] = model_registry.provider_ready()
 
     ready = all(check["ready"] for check in checks.values())
     return JSONResponse(

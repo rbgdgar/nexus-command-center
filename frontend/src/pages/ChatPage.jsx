@@ -17,7 +17,7 @@ const PUBLIC_SUGGESTIONS = [
   { shelf: "Planning", title: "Plan something", prompt: "Help me plan a productive 3-day weekend trip on a small budget. Ask me where I am first." },
 ];
 
-function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, recording, onRecord, onStopRecording, onCancelRecording, centered, publicMode, usage, maxChars }) {
+function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, recording, onRecord, onStopRecording, onCancelRecording, centered, publicMode, usage, maxChars, readOnly = false }) {
   const textareaRef = useRef(null);
 
   useEffect(() => {
@@ -36,15 +36,16 @@ function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, rec
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Message NEXUS…"
+          placeholder={readOnly ? "Chat is off in the read-only demo" : "Message NEXUS…"}
           aria-label="Message NEXUS"
+          disabled={readOnly}
         />
         <div className="composer-actions">
           <button
             type="button"
             className={recording ? "composer-icon recording" : "composer-icon"}
             onClick={recording ? onStopRecording : onRecord}
-            disabled={loading}
+            disabled={loading || readOnly}
             aria-label={recording ? "Stop and transcribe" : "Voice input"}
             title={recording ? "Stop and transcribe" : "Voice input"}
           ><Icon name={recording ? "stop" : "mic"} /></button>
@@ -55,7 +56,7 @@ function Composer({ message, setMessage, onSend, onStop, onKeyDown, loading, rec
               type="button"
               className="composer-send"
               onClick={() => onSend()}
-              disabled={!message.trim()}
+              disabled={readOnly || !message.trim()}
               aria-label="Send message"
               title="Send (Enter)"
             ><Icon name="send" /></button>
@@ -100,7 +101,7 @@ function ChatPage({
   message, setMessage, onSend, onStop, onKeyDown, loading,
   recording, onRecord, onStopRecording, onCancelRecording,
   onDelete, onPin, onProject, onIntegrate,
-  publicMode = false, usage = null, limits = null, onOpenSidebar,
+  publicMode = false, readOnly = false, usage = null, limits = null, onOpenSidebar,
 }) {
   const endRef = useRef(null);
   const readyModels = models.filter((item) => item.configured && item.allowed);
@@ -113,7 +114,7 @@ function ChatPage({
   const composerProps = {
     message, setMessage, onSend, onStop, onKeyDown, loading,
     recording, onRecord, onStopRecording, onCancelRecording,
-    publicMode, usage, maxChars: limits?.max_message_chars,
+    publicMode, usage, maxChars: limits?.max_message_chars, readOnly,
   };
 
   return (
@@ -138,7 +139,7 @@ function ChatPage({
           <ul className="suggestions" aria-label="Starting points">
             {(publicMode ? PUBLIC_SUGGESTIONS : SUGGESTIONS).map((item) => (
               <li key={item.title}>
-                <button type="button" onClick={() => onSend(item.prompt)}>
+                <button type="button" disabled={readOnly} onClick={() => onSend(item.prompt)}>
                   <strong>{item.title}</strong>
                   <span>{item.prompt}</span>
                   <Icon name="chevron" size={16} />

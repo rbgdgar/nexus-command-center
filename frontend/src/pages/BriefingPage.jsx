@@ -24,7 +24,7 @@ function buildLog(audit, history, jobs) {
 
 function BriefingPage({
   approvals, approvalsLoading, audit, automations, automationHistory, spend, operations, runner,
-  lastSeen, loading, onDecide, onOpen, onAsk,
+  lastSeen, loading, readOnly = false, onDecide, onOpen, onAsk,
 }) {
   const [question, setQuestion] = useState("");
   const log = useMemo(() => buildLog(audit, automationHistory, automations), [audit, automationHistory, automations]);
@@ -71,11 +71,12 @@ function BriefingPage({
           <input
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            placeholder="Ask NEXUS or give it a task"
+            placeholder={readOnly ? "Chat is off in the read-only demo" : "Ask NEXUS or give it a task"}
             aria-label="Ask NEXUS or give it a task"
+            disabled={readOnly}
             maxLength={4000}
           />
-          <button className="btn primary" disabled={!question.trim()}>Ask</button>
+          <button className="btn primary" disabled={readOnly || !question.trim()}>Ask</button>
         </form>
       </header>
 
@@ -116,7 +117,7 @@ function BriefingPage({
               </p>
             ) : (
               <div className="approval-list">
-                {approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} />)}
+                {approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} readOnly={readOnly} />)}
               </div>
             )}
           </section>
