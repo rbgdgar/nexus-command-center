@@ -198,6 +198,31 @@ class ModelProviderTests(unittest.IsolatedAsyncioTestCase):
         qwen = next(item for item in catalog["models"] if item["model"] == "qwen3.8:27b")
         self.assertEqual(qwen["cost_tier"], "local")
         self.assertIn(qwen["state"], {"ready", "setup_required"})
+
+    def test_compatible_endpoint_can_list_several_models(self):
+        base = dict(
+            _env_file=None,
+            compatible_base_url="https://models.example/v1",
+            compatible_model_name="vendor/first-model",
+            compatible_label="Example",
+            compatible_cost_tier="free_tier",
+        )
+        single = [item for item in ModelRegistry(Settings(**base)).public_catalog()["models"] if item["provider"] == "compatible"]
+        self.assertEqual([(item["model"], item["label"]) for item in single], [("vendor/first-model", "Example")])
+
+        registry = ModelRegistry(Settings(**base, compatible_extra_models="vendor/second-model, vendor/first-model, other/third-model,"))
+        several = [item for item in registry.public_catalog()["models"] if item["provider"] == "compatible"]
+        self.assertEqual(
+            [(item["model"], item["label"]) for item in several],
+            [
+                ("vendor/first-model", "first-model via Example"),
+                ("vendor/second-model", "second-model via Example"),
+                ("other/third-model", "third-model via Example"),
+            ],
+        )
+        self.assertTrue(all(item["state"] == "ready" for item in several))
+        self.assertEqual(registry.select_profile("compatible", "other/third-model").model, "other/third-model")
+        self.assertEqual(registry.select_profile("compatible", None).model, "vendor/first-model")
         with self.assertRaises(ValueError):
             registry.routed("openai", "gpt-5.6-luna")
 

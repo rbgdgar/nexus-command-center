@@ -134,15 +134,24 @@ class ModelRegistry:
             cost_tier = self.settings.compatible_cost_tier.strip().lower()
             if cost_tier not in {"local", "free", "free_tier", "paid", "unknown"}:
                 cost_tier = "unknown"
-            profiles.append(ModelProfile(
-                "compatible",
-                self.settings.compatible_model_name,
-                self.settings.compatible_label,
-                cost_tier,
-                ("text", "tools"),
-                True,
-                cost_tier not in {"paid", "unknown"} or paid_allowed,
-            ))
+            allowed = cost_tier not in {"paid", "unknown"} or paid_allowed
+            primary = self.settings.compatible_model_name
+            extras = [
+                name.strip() for name in self.settings.compatible_extra_models.split(",")
+                if name.strip() and name.strip() != primary
+            ]
+            label = self.settings.compatible_label
+            # One model keeps the plain label; several are told apart by their model ID.
+            for name in dict.fromkeys([primary, *extras]):
+                profiles.append(ModelProfile(
+                    "compatible",
+                    name,
+                    f"{name.rsplit('/', 1)[-1]} via {label}" if extras else label,
+                    cost_tier,
+                    ("text", "tools"),
+                    True,
+                    allowed,
+                ))
         profiles.extend(self._gateway_profiles(paid_allowed))
         llama_ready = self._llama_cpp_ready()
         llama_name = self.settings.llama_cpp_model_path.name if self.settings.llama_cpp_model_path else "configured.gguf"

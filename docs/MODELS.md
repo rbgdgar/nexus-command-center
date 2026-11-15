@@ -11,7 +11,11 @@ and provider data-use terms; they are not unlimited production capacity.
 | Groq | `openai/gpt-oss-120b` | Free plan | `NEXUS_GROQ_API_KEY` |
 | Ollama | `qwen3:4b` | Local compute | Local Ollama service |
 | OpenAI | `gpt-5.6-luna` | Paid | API key plus `NEXUS_ALLOW_PAID_MODELS=true` |
-| Compatible API | Operator-selected | Unknown by default | Base URL, model, and optional key |
+| Compatible API | Operator-selected | Unknown by default | Base URL, one or more models, and optional key |
+
+A compatible endpoint lists one model through `NEXUS_COMPATIBLE_MODEL_NAME`. To offer several models from the
+same endpoint, add the others to `NEXUS_COMPATIBLE_EXTRA_MODELS` as a comma-separated list; each appears in the
+model picker as "<model> via <label>" with the endpoint's cost tier.
 
 The V2.2 operations matrix distinguishes `ready`, `setup_required`, and `blocked`
 models. It checks Ollama's installed-model inventory instead of assuming that every

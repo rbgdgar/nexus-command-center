@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     compatible_base_url: str | None = None
     compatible_label: str = "Compatible API"
     compatible_cost_tier: str = "unknown"
+    # More model IDs served by the same compatible endpoint, comma-separated.
+    compatible_extra_models: str = ""
     # Self-hosted OpenAI-compatible gateways (HTTPS, or loopback HTTP only).
     omniroute_base_url: str | None = None  # e.g. http://localhost:20128/v1
     omniroute_api_key: str | None = None
