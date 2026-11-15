@@ -10,7 +10,11 @@ $python = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) { throw "Python environment not found at $python. Run the setup steps in README.md first." }
 
 function Test-Port([int]$port) {
-    try { $c = New-Object Net.Sockets.TcpClient; $c.Connect("127.0.0.1", $port); $c.Close(); return $true } catch { return $false }
+    # Vite listens on IPv6 loopback only, uvicorn on IPv4, so try both.
+    foreach ($address in "127.0.0.1", "::1") {
+        try { $c = New-Object Net.Sockets.TcpClient ([Net.IPAddress]::Parse($address).AddressFamily); $c.Connect($address, $port); $c.Close(); return $true } catch { }
+    }
+    return $false
 }
 
 if (Test-Port 8000) {
