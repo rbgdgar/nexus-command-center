@@ -335,12 +335,12 @@ function App() {
 
   const visitedPathRef = useRef(location.pathname);
   useEffect(() => {
-    setDocumentTitle(`${LABEL_BY_PAGE[activePage] || "NEXUS"} · NEXUS`);
+    setDocumentTitle(publicMode ? "NEXUS" : `${LABEL_BY_PAGE[activePage] || "NEXUS"} · NEXUS`);
     if (visitedPathRef.current === location.pathname) return;
     visitedPathRef.current = location.pathname;
     loadPage(activePage);
     // loadPage is recreated each render; the route is the only trigger.
-  }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [location.pathname, activePage, publicMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadUsage() {
     setUsage(await requestJson("/api/public/usage"));

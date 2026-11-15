@@ -434,8 +434,6 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
 /* ---------- Chat ---------- */
 
 .chat-layout { flex: 1; display: grid; grid-template-columns: 288px minmax(0, 1fr); min-height: 0; height: calc(100dvh - 56px); }
-.app.public .chat-layout { grid-template-columns: minmax(0, 1fr); }
-.app.public .conversations:not(.open) { display: none; }
 
 .conversations { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
 .conversations-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
