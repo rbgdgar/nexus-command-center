@@ -120,6 +120,7 @@ function ChatPage({
   return (
     <section className="chat-page">
       <header className="chat-topbar">
+        {messages.length > 0 && <h1 className="sr-only">Conversation</h1>}
         {onOpenSidebar && <button type="button" className="btn small conversations-toggle" onClick={onOpenSidebar}>Conversations</button>}
         <ModelPicker models={models} value={selectedModel} onChange={setSelectedModel} />
       </header>

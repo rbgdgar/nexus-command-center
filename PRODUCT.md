@@ -42,7 +42,7 @@ Local-first and approval-gated by design. Every write or privileged action passe
 ## Brand Commitments
 
 - Name: NEXUS (all caps). The subtitle "Personal AI OS" is retired with the repositioning.
-- Visual direction is open as of 2026-11-14: the user called the dark Linear/Vercel/Raycast build "AI-slop" and asked for a new look. Standing feedback from earlier rounds still applies: not plain, not gimmicky, not dated; no retro or physical-object metaphors; nothing that reads as a generic AI chat clone (glow behind a "What can I help with?" heading over prompt cards).
+- Visual direction, decided 2026-11-16: the Data-Dense Dashboard system in `DESIGN.md` (navy and amber, Fira Sans and Fira Code), generated with the ui-ux-pro-max skill. It replaced Grid Specimen (2026-11-15), which replaced the dark Linear/Vercel/Raycast build the user called "AI-slop". Standing feedback still applies: not plain, not gimmicky, not dated; no retro or physical-object metaphors; nothing that reads as a generic AI chat clone (glow behind a "What can I help with?" heading over prompt cards).
 
 ## Evidence on Hand
 

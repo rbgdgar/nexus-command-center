@@ -1,4 +1,3 @@
-import GridNumeral from "../components/GridNumeral.jsx";
 import StatePill from "../components/StatePill.jsx";
 import { displayName, sentence } from "../format.js";
 
@@ -30,7 +29,7 @@ function OperationsPage({ data, system, onRefresh }) {
         {gauges.map(([label, value]) => (
           <div className="figure" key={label}>
             <span className="figure-label">{label}</span>
-            {value === null ? <span className="figure-missing">Not reported</span> : <GridNumeral value={value} label={`${label}: ${value}`} />}
+            {value === null ? <span className="figure-missing">Not reported</span> : <strong className="kpi-value">{value}</strong>}
           </div>
         ))}
       </section>

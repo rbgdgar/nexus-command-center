@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import ApprovalCard from "../components/ApprovalCard.jsx";
-import GridNumeral from "../components/GridNumeral.jsx";
 import StatePill from "../components/StatePill.jsx";
 import { formatClock, formatDay, formatMoney, displayName, formatStamp, parseTime, sentence, stateTone } from "../format.js";
 
@@ -83,22 +82,22 @@ function BriefingPage({
       <section className="figures" aria-label="Today at a glance" aria-busy={loading || undefined}>
         <button type="button" className={approvals.length ? "figure accent" : "figure"} onClick={() => onOpen("activity")}>
           <span className="figure-label">Need your sign-off<small>{approvals.length ? "nothing runs until you decide" : "the queue is clear"}</small></span>
-          <GridNumeral value={approvals.length} label={`${approvals.length} waiting for sign-off`} />
+          <strong className="kpi-value">{approvals.length}</strong>
         </button>
         <button type="button" className="figure" onClick={() => onOpen("activity")}>
           <span className="figure-label">Ran clean<small>{sinceLabel}</small></span>
-          <GridNumeral value={ranClean} label={`${ranClean} ran clean ${sinceLabel}`} />
+          <strong className="kpi-value">{ranClean}</strong>
         </button>
         <button type="button" className={trouble.length ? "figure trouble" : "figure"} onClick={() => onOpen("activity")}>
           <span className="figure-label">Failed or blocked<small>{sinceLabel}</small></span>
-          <GridNumeral value={trouble.length} label={`${trouble.length} failed or blocked ${sinceLabel}`} />
+          <strong className="kpi-value">{trouble.length}</strong>
         </button>
         <div className="figure">
           <span className="figure-label">
             Spent this month, USD
             <small>{budget > 0 ? `of a ${formatMoney(budget)} cap` : "no monthly cap set"}</small>
           </span>
-          <GridNumeral value={formatMoney(spent)} label={`${formatMoney(spent)} US dollars spent this month`} />
+          <strong className="kpi-value">{formatMoney(spent)}</strong>
         </div>
       </section>
 
