@@ -23,7 +23,7 @@ function ApprovalsDrawer({ open, onClose, approvals, loading, onDecide, onOpenAc
       {open && (
         <div className="approvals-drawer-body">
           <header>
-            <h3 id="approvals-drawer-title">Needs your sign-off</h3>
+            <h2 id="approvals-drawer-title">Needs your sign-off</h2>
             <button className="icon-button" onClick={onClose} aria-label="Close approvals"><Icon name="close" /></button>
           </header>
           <p className="description">

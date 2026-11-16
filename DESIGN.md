@@ -48,7 +48,7 @@ Display figures are not type: they are `GridNumeral` at 4.5rem tall (3rem in com
 ## Layout
 
 - **Shell**: 232px rail (brand, Daily / Workspace / System groups, status and theme), sticky 56px top bar (command search, Approvals with count, New chat), then the page.
-- **Pages**: `.page-head` (title, one sentence, optional actions) over sections. Each section is a `.section-head` and then a table, a list of panels, or an empty state.
+- **Pages**: `.page-head` (title, one sentence, optional actions) over sections. The page title is the only `h1`; section headings are `h2`, headings inside a panel `h3`. Each section is a `.section-head` and then a table, a list of panels, or an empty state.
 - **Briefing** (`pages/BriefingPage.jsx`): four figures, then the sign-off queue and activity log beside spend cap, systems and next automations. The log marks where the operator was last here.
 - **Chat**: conversations panel (288px) beside the thread; composer pinned to the bottom.
 - **Narrow screens**: below 860px the rail and the conversations panel become drawers; below 1100px the Briefing stacks and figures go two by two.
@@ -60,7 +60,8 @@ Display figures are not type: they are `GridNumeral` at 4.5rem tall (3rem in com
 - **Approval** `.approval`: reference, waiting state with how long it has been held, the proposed action, arguments as a definition list, then Approve and run / Reject.
 - **Key-value rows** `.kv`: label with optional small detail on the left, value or state on the right.
 - **Empty state** `.empty-state`: dashed panel that says what will appear here and how to make it happen.
-- **Forms**: `.form-row` with labelled `.field`s; `.segmented` for small filters.
+- **Forms**: `.form-row` with labelled `.field`s; `.segmented` for small filters. Every input, select and textarea sits in a `.field` with a visible label; a placeholder is only ever an example, never the label.
+- **Targets**: in-line links and actions are at least 24px tall. On touch screens (`pointer: coarse`) every control is at least 44px and field text is 16px, so iOS does not zoom the page on focus.
 - **Overlays**: approvals drawer, command palette, confirm dialog and toasts use `--shadow-pop` and a blue border.
 
 ## Shape, depth, motion

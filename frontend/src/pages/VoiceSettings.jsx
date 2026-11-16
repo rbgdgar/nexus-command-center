@@ -1,7 +1,7 @@
 function VoiceSettings({ playback, setPlayback }) {
   return (
     <>
-      <header className="header"><div><h2>Voice</h2><p className="description">Push-to-talk by default, with an explicitly launched offline wake-word companion.</p></div></header>
+      <header className="header"><div><h1>Voice</h1><p className="description">Push-to-talk by default, with an explicitly launched offline wake-word companion.</p></div></header>
       <section className="voice-settings">
         <label><input type="checkbox" checked={playback} onChange={(event) => setPlayback(event.target.checked)} /> Speak NEXUS responses using browser speech synthesis</label>
         <p>Speech-to-text audio is sent only to the local NEXUS backend. Configure <code>NEXUS_VOICE_STT_PROVIDER=faster-whisper</code> for local transcription.</p>

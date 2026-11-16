@@ -720,7 +720,7 @@ function App() {
   const chatPanel = (
     <aside className={conversationsOpen ? "conversations open" : "conversations"} aria-label="Conversations">
       <div className="conversations-head">
-        <h3>Conversations</h3>
+        <h2>Conversations</h2>
         <button type="button" className="btn small primary" onClick={newConversation}>
           <Icon name="plus" size={14} /><span>New</span>
         </button>

@@ -17,7 +17,7 @@ function OperationsPage({ data, system, onRefresh }) {
     <>
       <header className="page-head">
         <div>
-          <h2>Operations</h2>
+          <h1>Operations</h1>
           <p className="description">Every service says whether it is ready, blocked by policy, or needs setup. {data.approval_policy ? `Policy: ${data.approval_policy}.` : ""}</p>
         </div>
         <div className="page-head-actions">
@@ -36,7 +36,7 @@ function OperationsPage({ data, system, onRefresh }) {
       </section>
 
       <section aria-labelledby="ops-services">
-        <div className="section-head"><h3 id="ops-services">Services</h3></div>
+        <div className="section-head"><h2 id="ops-services">Services</h2></div>
         <div className="table-scroll">
           <table className="log">
             <thead><tr><th scope="col">Service</th><th scope="col">Detail</th><th scope="col">State</th><th scope="col"><span className="sr-only">Setup</span></th></tr></thead>
@@ -56,7 +56,7 @@ function OperationsPage({ data, system, onRefresh }) {
 
       <section aria-labelledby="ops-models">
         <div className="section-head">
-          <h3 id="ops-models">Models</h3>
+          <h2 id="ops-models">Models</h2>
           {syncedCount > 0 && <span className="section-note">plus {syncedCount} catalog and gateway models in the chat model picker</span>}
         </div>
         <div className="table-scroll">

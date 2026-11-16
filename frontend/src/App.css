@@ -143,6 +143,10 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   font-size: var(--t-s); text-decoration: underline; text-underline-offset: 3px;
 }
 .danger-link { color: var(--bad); }
+/* In-line actions keep a 24px target (WCAG 2.2 minimum) without growing the text. */
+.link-button, .danger-link, .select-toggle, .row-actions a, .main footer a, .memory-card footer button {
+  display: inline-flex; align-items: center; min-height: 24px;
+}
 
 input, select, textarea {
   font: inherit; color: var(--ink); background: var(--panel);
@@ -160,7 +164,7 @@ kbd {
 }
 
 .field { display: grid; gap: 4px; font-size: var(--t-s); font-weight: 600; color: var(--ink-2); }
-.field input, .field select { font-weight: 400; width: 100%; }
+.field input, .field select, .field textarea { font-weight: 400; width: 100%; }
 .form-row { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 16px; background: var(--panel); border: 1px solid var(--line); }
 .form-row .field { flex: 1 1 160px; }
 .form-row .field.grow { flex: 2 1 240px; }
@@ -268,14 +272,14 @@ kbd {
   display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px;
   padding-bottom: 16px; border-bottom: 1px solid var(--blue);
 }
-.page-head h2, .header h2 { font-size: var(--t-xl); font-weight: 750; letter-spacing: -0.02em; line-height: 1.15; }
+.page-head h1, .header h1 { font-size: var(--t-xl); font-weight: 750; letter-spacing: -0.02em; line-height: 1.15; }
 .page-head-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .description { color: var(--ink-2); max-width: 72ch; margin-top: 4px; text-wrap: pretty; }
 .hint { color: var(--ink-3); font-size: var(--t-s); }
 
 :where(.main) section { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 28px; }
-.section-head h3, .section-title, .main form > h3, .main section > h3 {
+.section-head h2, .section-title, .main form > h2, .main section > h2 {
   font-size: var(--t-s); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--blue-ink);
 }
 .section-note { color: var(--ink-3); font-size: var(--t-s); }
@@ -284,9 +288,11 @@ kbd {
 
 .empty-state {
   padding: 20px; border: 1px dashed var(--line); background: var(--panel); color: var(--ink-2); max-width: none; text-wrap: pretty;
+  grid-column: 1 / -1;
 }
 
-.table-scroll { overflow-x: auto; border: 1px solid var(--line); background: var(--panel); }
+/* relative: keeps .sr-only header text inside the scroller, or the whole page scrolls sideways on a phone */
+.table-scroll { position: relative; overflow-x: auto; border: 1px solid var(--line); background: var(--panel); }
 table.log { width: 100%; border-collapse: collapse; font-size: var(--t-m); }
 .log th {
   text-align: left; font-size: var(--t-xs); font-weight: 650; color: var(--ink-3);
@@ -373,7 +379,7 @@ button.figure.accent:hover { background: var(--blue-ink); }
 .approval .ref { font-size: var(--t-s); color: var(--ink-2); }
 .approval-risk { margin-left: auto; font-size: var(--t-s); color: var(--ink-3); }
 .approval-risk::first-letter { text-transform: uppercase; }
-.approval h4 { font-size: var(--t-l); font-weight: 650; line-height: 1.35; }
+.approval h3 { font-size: var(--t-l); font-weight: 650; line-height: 1.35; }
 .approval-args { margin: 0; display: grid; gap: 0; border: 1px solid var(--line-soft); background: var(--sunk); }
 .approval-args div { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; padding: 6px 10px; }
 .approval-args div + div { border-top: 1px solid var(--line-soft); }
@@ -393,7 +399,7 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
 @keyframes drawer-in { from { transform: translateX(32px); opacity: 0; } }
 .approvals-drawer-body { display: grid; gap: 16px; padding: 20px; align-content: start; }
 .approvals-drawer-body header { display: flex; align-items: center; justify-content: space-between; }
-.approvals-drawer-body h3 { font-size: 1.125rem; font-weight: 700; }
+.approvals-drawer-body h2 { font-size: 1.125rem; font-weight: 700; }
 .approvals-drawer-body .link-button { justify-self: start; }
 
 /* ---------- Command palette, dialogs, toasts ---------- */
@@ -418,7 +424,7 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
 
 .nexus-dialog { width: min(440px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--blue); background: var(--panel); box-shadow: var(--shadow-pop); }
 .nexus-dialog[open] { animation: pop-in 0.2s var(--ease); }
-.nexus-dialog h3 { font-size: 1.0625rem; font-weight: 700; margin-bottom: 6px; }
+.nexus-dialog h2 { font-size: 1.0625rem; font-weight: 700; margin-bottom: 6px; }
 .nexus-dialog p { color: var(--ink-2); }
 .nexus-dialog-field { display: grid; gap: 4px; margin-top: 12px; font-size: var(--t-s); font-weight: 600; color: var(--ink-2); }
 .nexus-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
@@ -439,7 +445,7 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
 
 .conversations { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
 .conversations-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
-.conversations-head h3 { font-size: var(--t-s); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--blue-ink); margin-right: auto; }
+.conversations-head h2 { font-size: var(--t-s); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--blue-ink); margin-right: auto; }
 .conversations-close, .conversations-toggle { display: none; }
 .conversation-list { flex: 1; overflow-y: auto; padding: 0 8px 16px; display: flex; flex-direction: column; gap: 2px; }
 .conversation-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 0 8px; }
@@ -482,7 +488,7 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
 .model-picker-search input[type="text"], .model-picker-search > input { flex: 1; }
 .model-picker-search label { display: flex; align-items: center; gap: 6px; font-size: var(--t-s); white-space: nowrap; color: var(--ink-2); }
 .model-picker-list { max-height: 52vh; overflow-y: auto; }
-.model-picker-list h4 { position: sticky; top: 0; padding: 6px 12px; background: var(--sunk); font-size: var(--t-xs); font-weight: 650; color: var(--ink-3); border-bottom: 1px solid var(--line-soft); }
+.model-picker-list h3 { position: sticky; top: 0; padding: 6px 12px; background: var(--sunk); font-size: var(--t-xs); font-weight: 650; color: var(--ink-3); border-bottom: 1px solid var(--line-soft); }
 .model-option { display: grid; gap: 1px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line-soft); background: none; padding: 8px 12px; }
 .model-option:hover:not(:disabled) { background: var(--sunk); }
 .model-option.selected { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
@@ -492,7 +498,7 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
 .model-picker-empty { padding: 16px 12px; color: var(--ink-3); }
 
 .chat-welcome { flex: 1; overflow-y: auto; display: grid; align-content: center; justify-items: start; gap: 12px; width: 100%; max-width: 760px; margin: 0 auto; padding: 32px 24px; }
-.chat-welcome h2 { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.02em; }
+.chat-welcome h1 { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.02em; }
 .chat-welcome-sub { color: var(--ink-2); max-width: 60ch; margin-bottom: 8px; }
 .chat-thread { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
 .chat-thread > * { width: 100%; max-width: 760px; margin-inline: auto; }
@@ -579,10 +585,9 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
 
 .memory-card, .project-card, .integration-card, .provider-connection-card, .agent-card, .infra-grid article,
 .media-form, .media-jobs article, .orchestration-form, .orchestration-plan, .orchestration-result,
-.voice-settings, .wakeword-card, .media-preview, .runner-secret, .connection-notice, .memory-form {
+.voice-settings, .wakeword-card, .media-preview, .runner-secret, .connection-notice {
   display: grid; gap: 10px; padding: 16px; background: var(--panel); border: 1px solid var(--line); min-width: 0; align-content: start;
 }
-.memory-form { grid-template-columns: 150px 1fr 2fr 90px auto; align-items: center; }
 .media-form > p, .media-jobs article > p, .memory-card > p, .agent-card > p, .integration-card > p,
 .provider-connection-card > p, .orchestration-plan > p, .voice-settings p, .runner-secret p, .connection-notice p { color: var(--ink-2); overflow-wrap: anywhere; }
 .memory-card > div, .project-title, .media-jobs article > div:first-child, .provider-connection-card > header,
@@ -593,14 +598,13 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
 .memory-card strong, .project-card strong, .integration-card strong, .agent-card strong, .infra-grid strong,
 .media-jobs article strong, .provider-connection-card strong, .orchestration-plan strong, .orchestration-result strong { font-size: var(--t-l); font-weight: 650; }
 .media-jobs article strong::first-letter, .infra-grid strong::first-letter { text-transform: uppercase; }
-.memory-card > div > span, .project-title > span, .integration-card > span, .agent-card > span, .media-jobs article > div:first-child > span,
-.provider-connection-card em, .provider-connection-card header span, .orchestration-plan header span, .orchestration-result header span,
-.infra-grid span, .project-stats, .memory-card footer, .agent-card > div {
-  font-size: var(--t-s); color: var(--ink-3); font-style: normal;
+/* :where keeps this at zero specificity so a state pill in the same slot keeps its own colour. */
+:where(.memory-card > div > span, .project-title > span, .integration-card > span, .agent-card > span, .media-jobs article > div:first-child > span,
+.provider-connection-card header span, .orchestration-plan header span, .orchestration-result header span,
+.infra-grid span, .project-stats, .memory-card footer, .agent-card > div) {
+  font-size: var(--t-s); color: var(--ink-3);
 }
-.infra-grid .available { color: var(--ok); font-weight: 600; }
 .provider-connection-card.connected { border-color: var(--ok); }
-.provider-connection-card.connected em { color: var(--ok); font-weight: 600; }
 .provider-connection-card form, .agent-card { display: grid; gap: 8px; }
 .provider-connection-card footer, .memory-card footer, .project-stats, .orchestration-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .orchestration-actions { justify-content: flex-start; }
@@ -612,7 +616,7 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
 .media-working, .live-indicator { color: var(--wait); font-weight: 600; }
 .media-preview img, .media-preview video { max-width: 100%; border: 1px solid var(--line); }
 .runner-speech-fields { display: grid; gap: 8px; }
-.runner-speech-fields label, .voice-settings label, .orchestration-form label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink-2); }
+.runner-speech-fields label:not(.field), .voice-settings label, .orchestration-form fieldset label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink-2); }
 .runner-speech-fields label input, .runner-speech-fields label select { flex: 1; }
 .runner-secret { border-color: var(--wait); background: var(--wait-soft); }
 .runner-secret code { background: var(--panel); border: 1px solid var(--line); padding: 6px 8px; }
@@ -649,7 +653,6 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
   .figures, .figures.compact { grid-template-columns: 1fr 1fr; }
   .figure:nth-child(3) { border-left: 0; }
   .figure:nth-child(n + 3) { border-top: 1px solid var(--line); }
-  .memory-form { grid-template-columns: 1fr 1fr; }
 }
 
 @media (max-width: 860px) {
@@ -686,8 +689,25 @@ dialog::backdrop { background: rgb(12 18 40 / 0.5); }
   .topbar .btn span:not(.count) { display: none; }
   .topbar .btn { padding: 0 10px; }
   .approval-args div { grid-template-columns: 1fr; gap: 0; }
-  .memory-form { grid-template-columns: 1fr; }
   .log th, .log td { padding: 8px 10px; }
+}
+
+/* Fingers, not a mouse: every control gets a 44px target, and 16px field text stops iOS zooming the page on focus. */
+@media (pointer: coarse) {
+  .btn, .btn.small, .page-action, .command-search, .main form button:not([class]), .main article > button:not([class]),
+  .main footer > button:not([class]), .orchestration-actions button, .nav-link, .segmented button,
+  .conversation-view-tabs button, .conversation-item, .conversation-toolbar-actions button, .model-picker-button,
+  .link-button, .danger-link, .select-toggle, .message-actions button, .row-actions a, .main footer a,
+  .memory-card footer button, .command-palette li, .toast button,
+  input:not([type="checkbox"], [type="radio"], .command-palette-body *), select { min-height: 44px; }
+  .icon-button, .composer-icon, .composer-send { width: 44px; height: 44px; }
+  .command-search { min-width: 44px; }
+  input, select, textarea { font-size: 1rem; }
+}
+
+/* No hover on touch screens, so the row actions cannot wait for one. */
+@media (hover: none) {
+  .conversation-actions { position: static; display: flex; border: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

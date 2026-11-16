@@ -126,7 +126,7 @@ function ChatPage({
 
       {messages.length === 0 ? (
         <div className="chat-welcome">
-          <h2>{publicMode ? "Ask NEXUS anything" : "New conversation"}</h2>
+          <h1>{publicMode ? "Ask NEXUS anything" : "New conversation"}</h1>
           <p className="chat-welcome-sub">{publicMode ? "Free AI chat. No sign-up needed." : "Ask a question or hand over a task. Anything that writes, sends or runs with privileges waits for your sign-off."}</p>
           <Composer {...composerProps} centered />
           {publicMode && (

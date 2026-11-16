@@ -1,8 +1,10 @@
+import StatePill from "../components/StatePill.jsx";
+import { formatStamp } from "../format.js";
 
 function ProviderConnectionsPage({ data, onConnect, onDisconnect }) {
   return (
     <>
-      <header className="header"><div><h2>Connections</h2><p className="description">Paste a provider key, verify it through a real read-only API call, and make it immediately available to NEXUS.</p></div></header>
+      <header className="header"><div><h1>Connections</h1><p className="description">Paste a provider key, verify it through a real read-only API call, and make it immediately available to NEXUS.</p></div></header>
       <section className={`connection-notice ${data.persistent_available ? "ready" : "attention"}`}>
         <strong>{data.persistent_available ? "Encrypted persistence enabled" : "Session-only credential storage"}</strong>
         <p>{data.persistent_available ? "UI-managed keys are encrypted before database storage." : "Set NEXUS_PROVIDER_SECRET_ENCRYPTION_KEY to retain UI-managed keys across server restarts."}</p>
@@ -11,13 +13,13 @@ function ProviderConnectionsPage({ data, onConnect, onDisconnect }) {
       <section className="provider-connection-grid">
         {(data.providers || []).map((provider) => (
           <article className={`provider-connection-card ${provider.configured ? "connected" : ""}`} key={provider.provider}>
-            <header><div><strong>{provider.label}</strong><span>{provider.capabilities.join(" · ")}</span></div><em>{provider.configured ? `Connected · ${provider.mode}` : "Not connected"}</em></header>
-            <p>{provider.configured ? `Credential ${provider.secret}${provider.verified_at ? ` · verified ${new Date(provider.verified_at).toLocaleString()}` : ""}` : "No provider secret is exposed to the browser."}</p>
+            <header><div><strong>{provider.label}</strong><span>{provider.capabilities.join(" · ")}</span></div><StatePill tone={provider.configured ? "ok" : "off"} label={provider.configured ? `Connected · ${provider.mode}` : "Not connected"} /></header>
+            <p>{provider.configured ? `Credential ${provider.secret}${provider.verified_at ? ` · verified ${formatStamp(provider.verified_at)}` : ""}` : "No provider secret is exposed to the browser."}</p>
             <code>{provider.base_url || "Custom allow-listed HTTPS endpoint"}</code>
             <form onSubmit={(event) => void onConnect(event, provider.provider)} autoComplete="off">
-              <input name="api_key" type="password" required minLength="8" maxLength="4096" placeholder={provider.configured ? "Paste replacement key to rotate" : "Paste API / secret key"} autoComplete="new-password" />
-              {provider.models.length > 0 ? <select name="model" defaultValue={provider.model || provider.models[0]}>{provider.models.map((model) => <option key={model} value={model}>{model}</option>)}</select> : provider.provider === "compatible" ? <input name="model" required maxLength="200" placeholder="Model ID" defaultValue={provider.model || ""} /> : null}
-              {provider.custom_endpoint && <input name="base_url" type="url" required placeholder="https://allow-listed.example/v1" defaultValue={provider.base_url || ""} />}
+              <label className="field"><span>{provider.configured ? "Replacement key" : "API or secret key"}</span><input name="api_key" type="password" required minLength="8" maxLength="4096" autoComplete="new-password" /></label>
+              {provider.models.length > 0 ? <label className="field"><span>Model</span><select name="model" defaultValue={provider.model || provider.models[0]}>{provider.models.map((model) => <option key={model} value={model}>{model}</option>)}</select></label> : provider.provider === "compatible" ? <label className="field"><span>Model ID</span><input name="model" required maxLength="200" defaultValue={provider.model || ""} /></label> : null}
+              {provider.custom_endpoint && <label className="field"><span>Endpoint URL</span><input name="base_url" type="url" required placeholder="https://allow-listed.example/v1" defaultValue={provider.base_url || ""} /></label>}
               <button disabled={!data.write_enabled}>{provider.configured ? "Verify & rotate" : "Verify & connect"}</button>
             </form>
             <footer>

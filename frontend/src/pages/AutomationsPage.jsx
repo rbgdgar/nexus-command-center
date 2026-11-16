@@ -29,13 +29,13 @@ function AutomationsPage({ jobs, history, onCreate, onToggle, onRun }) {
     <>
       <header className="page-head">
         <div>
-          <h2>Automations</h2>
+          <h1>Automations</h1>
           <p className="description">Jobs that run on a timer. Each one is an allow-listed check; anything that writes still stops for your sign-off.</p>
         </div>
       </header>
 
       <section aria-labelledby="automation-new">
-        <div className="section-head"><h3 id="automation-new">Schedule a job</h3></div>
+        <div className="section-head"><h2 id="automation-new">Schedule a job</h2></div>
         <form className="form-row" onSubmit={onCreate}>
           <label className="field grow"><span>Name</span><input name="name" required maxLength={100} placeholder="Morning repository check" /></label>
           <label className="field"><span>What it does</span>
@@ -51,7 +51,7 @@ function AutomationsPage({ jobs, history, onCreate, onToggle, onRun }) {
       </section>
 
       <section aria-labelledby="automation-jobs">
-        <div className="section-head"><h3 id="automation-jobs">Scheduled jobs</h3><span className="section-note">{jobs.length} total</span></div>
+        <div className="section-head"><h2 id="automation-jobs">Scheduled jobs</h2><span className="section-note">{jobs.length} total</span></div>
         {jobs.length === 0 ? (
           <p className="empty-state">Nothing is scheduled yet. Start with a system health check every hour to see how runs appear in the Briefing.</p>
         ) : (
@@ -79,7 +79,7 @@ function AutomationsPage({ jobs, history, onCreate, onToggle, onRun }) {
       </section>
 
       <section aria-labelledby="automation-runs">
-        <div className="section-head"><h3 id="automation-runs">Run history</h3></div>
+        <div className="section-head"><h2 id="automation-runs">Run history</h2></div>
         {history.length === 0 ? (
           <p className="empty-state">No runs yet.</p>
         ) : (
