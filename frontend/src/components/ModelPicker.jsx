@@ -103,7 +103,7 @@ function ModelPicker({ models, value, onChange }) {
           <div className="model-picker-list" role="listbox" aria-label="Models">
             {groups.map(([name, items]) => (
               <section key={name}>
-                <h4>{name}</h4>
+                <h3>{name}</h3>
                 {items.map((model) => {
                   const reason = unavailableReason(model);
                   return (

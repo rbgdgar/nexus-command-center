@@ -28,7 +28,7 @@ function ApprovalCard({ item, onDecide, readOnly = false }) {
         <span className="state state-wait"><i aria-hidden="true" />Needs sign-off{asked ? ` · held ${formatAgo(asked)}` : ""}</span>
         <span className="approval-risk">{sentence(String(item.risk_level).toLowerCase())}</span>
       </header>
-      <h4>{item.proposed_action}</h4>
+      <h3>{item.proposed_action}</h3>
       <dl className="approval-args">
         <div><dt>Tool</dt><dd>{sentence(item.tool)}</dd></div>
         {entries.map(([key, value]) => (

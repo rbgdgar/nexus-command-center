@@ -69,7 +69,7 @@ function FeedbackProvider({ children }) {
       >
         {request && (
           <form method="dialog" onSubmit={submit}>
-            <h3 id="nexus-dialog-title">{request.title}</h3>
+            <h2 id="nexus-dialog-title">{request.title}</h2>
             {request.message && <p>{request.message}</p>}
             {request.kind === "prompt" && (
               <label className="nexus-dialog-field">

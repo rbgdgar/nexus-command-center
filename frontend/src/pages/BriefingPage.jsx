@@ -64,7 +64,7 @@ function BriefingPage({
     <div className="briefing">
       <header className="page-head">
         <div>
-          <h2>Briefing</h2>
+          <h1>Briefing</h1>
           <p className="description">{today}. {summary}</p>
         </div>
         <form className="ask" onSubmit={ask}>
@@ -106,7 +106,7 @@ function BriefingPage({
         <div className="briefing-main">
           <section aria-labelledby="briefing-signoff">
             <div className="section-head">
-              <h3 id="briefing-signoff">Needs your sign-off</h3>
+              <h2 id="briefing-signoff">Needs your sign-off</h2>
               <button className="link-button" onClick={() => onOpen("activity")}>Approvals and activity</button>
             </div>
             {approvals.length === 0 ? (
@@ -124,7 +124,7 @@ function BriefingPage({
 
           <section aria-labelledby="briefing-log">
             <div className="section-head">
-              <h3 id="briefing-log">Activity</h3>
+              <h2 id="briefing-log">Activity</h2>
               <button className="link-button" onClick={() => onOpen("activity")}>Full log</button>
             </div>
             {visibleLog.length === 0 ? (
@@ -147,7 +147,7 @@ function BriefingPage({
         <aside className="briefing-side">
           <section aria-labelledby="briefing-spend">
             <div className="section-head">
-              <h3 id="briefing-spend">Spend cap</h3>
+              <h2 id="briefing-spend">Spend cap</h2>
               <span className="section-note">{spend?.month || ""}</span>
             </div>
             <div className="capacity" role="meter" aria-valuemin={0} aria-valuemax={budget || 1} aria-valuenow={spent} aria-label="Spend against the monthly cap">
@@ -171,7 +171,7 @@ function BriefingPage({
 
           <section aria-labelledby="briefing-systems">
             <div className="section-head">
-              <h3 id="briefing-systems">Systems</h3>
+              <h2 id="briefing-systems">Systems</h2>
               <button className="link-button" onClick={() => onOpen("operations")}>Operations</button>
             </div>
             <div className="kv">
@@ -194,7 +194,7 @@ function BriefingPage({
 
           <section aria-labelledby="briefing-next">
             <div className="section-head">
-              <h3 id="briefing-next">Next automations</h3>
+              <h2 id="briefing-next">Next automations</h2>
               <button className="link-button" onClick={() => onOpen("automations")}>Automations</button>
             </div>
             {scheduled.length === 0 ? (

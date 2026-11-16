@@ -1,4 +1,5 @@
 import { useState } from "react";
+import StatePill from "../components/StatePill.jsx";
 
 function OrchestrationPage({ agents, plan, events, models, selectedModel, setSelectedModel, onPreview, onRefresh, onExecute, onCancel, onOpenActivity, onError }) {
   const [objective, setObjective] = useState("Compare the repository architecture and propose a safe implementation plan with supporting evidence.");
@@ -41,15 +42,15 @@ function OrchestrationPage({ agents, plan, events, models, selectedModel, setSel
 
   const executable = plan && (plan.state === "previewed" || plan.state === "authorized") && plan.risk_level !== "DESTRUCTIVE";
   return <>
-    <header className="header"><div><h2>Orchestration</h2><p className="description">Preview an immutable plan, verify its safety boundary, then explicitly run up to four read-only specialists with no tools or recursive delegation.</p></div></header>
+    <header className="header"><div><h1>Orchestration</h1><p className="description">Preview an immutable plan, verify its safety boundary, then explicitly run up to four read-only specialists with no tools or recursive delegation.</p></div></header>
     <form className="orchestration-form" onSubmit={preview}>
-      <textarea value={objective} maxLength="4000" onChange={(event) => setObjective(event.target.value)} required />
-      <select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)}>{availableModels.map((model) => <option key={model.id} value={model.id}>{model.label} · {model.cost_tier}</option>)}</select>
+      <label className="field"><span>Objective</span><textarea value={objective} maxLength="4000" onChange={(event) => setObjective(event.target.value)} required /></label>
+      <label className="field"><span>Model</span><select value={selectedModel} onChange={(event) => setSelectedModel(event.target.value)}>{availableModels.map((model) => <option key={model.id} value={model.id}>{model.label} · {model.cost_tier}</option>)}</select></label>
       <fieldset><legend>Specialists · choose up to four</legend>{agents.map((agent) => <label key={agent.slug}><input type="checkbox" checked={selected.includes(agent.slug)} onChange={() => toggle(agent.slug)} /> {agent.name}</label>)}</fieldset>
       <button disabled={Boolean(working)}>{working || "Preview plan"}</button>
     </form>
     {plan && <section className="orchestration-plan">
-      <header><div><strong>Plan {plan.id.slice(0, 8)}</strong><span>{plan.state.replaceAll("_", " ")}</span></div><code>{plan.risk_level} · {plan.provider}:{plan.model}</code></header>
+      <header><div><strong>Plan {plan.id.slice(0, 8)}</strong><StatePill state={plan.state} /></div><code>{plan.risk_level} · {plan.provider}:{plan.model}</code></header>
       <p>{plan.objective}</p>
       <div className="plan-limits"><span>{plan.steps.length} steps</span><span>{plan.limits.max_provider_calls} calls max</span><span>{plan.limits.timeout_seconds}s timeout</span><span>tools blocked</span><span>recursion blocked</span></div>
       <ol>{plan.steps.map((step) => <li key={step.specialist}><strong>{step.name}</strong><span>{step.risk_level} · analysis only</span><p>{step.instruction}</p></li>)}</ol>
@@ -57,10 +58,10 @@ function OrchestrationPage({ agents, plan, events, models, selectedModel, setSel
       {plan.state === "approval_pending" && <div className="orchestration-actions"><button onClick={onOpenActivity}>Review approval</button><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh state</button></div>}
       {executable && <div className="orchestration-actions"><button onClick={() => void execute()} disabled={Boolean(working)}>{working || "Confirm & execute plan"}</button></div>}
       {["queued", "running", "cancellation_requested"].includes(plan.state) && <div className="orchestration-actions"><span className="live-indicator">{plan.state === "cancellation_requested" ? "Stop requested" : "Live execution connected"}</span><button onClick={() => void refresh()} disabled={Boolean(working)}>Refresh snapshot</button>{plan.cancellable && <button className="cancel-execution" onClick={() => void cancel()} disabled={working === "Stopping bounded execution..."}>Stop execution</button>}</div>}
-      <h3>Live event timeline</h3>
+      <h2>Live event timeline</h2>
       <div className="orchestration-events">{events.map((event) => <div key={event.id}><time>{new Date(event.timestamp).toLocaleTimeString()}</time><strong>{event.event_type.replaceAll("_", " ")}</strong><span>{event.specialist || event.state}</span><p>{event.detail}</p></div>)}</div>
       {plan.summary && <p className="orchestration-summary">{plan.summary}</p>}
-      {(plan.results || []).map((result) => <article className="orchestration-result" key={`${result.position}-${result.specialist}`}><header><strong>{result.name}</strong><span>{result.status}</span></header>{result.response && <pre>{result.response}</pre>}{result.error && <code>{result.error}</code>}</article>)}
+      {(plan.results || []).map((result) => <article className="orchestration-result" key={`${result.position}-${result.specialist}`}><header><strong>{result.name}</strong><StatePill state={result.status} /></header>{result.response && <pre>{result.response}</pre>}{result.error && <code>{result.error}</code>}</article>)}
     </section>}
   </>;
 }

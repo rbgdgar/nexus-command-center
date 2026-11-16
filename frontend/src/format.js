@@ -86,10 +86,11 @@ const STATE_TONES = {
   ready: "ok", operational: "ok", completed: "ok", executed: "ok", approved: "ok", success: "ok",
   succeeded: "ok", ok: "ok", paired: "ok", connected: "ok", configured: "ok", available: "ok",
   indexed: "ok", sent: "ok", active: "ok", enabled: "ok", not_required: "ok", opted_in: "ok", done: "ok",
+  online: "ok", healthy: "ok", delivered: "ok", verified: "ok",
   pending: "wait", approval_required: "wait", approval_pending: "wait", queued: "wait", running: "wait",
   setup_required: "wait", attention: "wait", previewed: "wait", authorized: "wait", scheduled: "wait",
-  cancellation_requested: "wait", processing: "wait",
-  blocked: "bad", failed: "bad", error: "bad",
+  cancellation_requested: "wait", processing: "wait", sending: "wait", resolving: "wait", confirmation_required: "wait",
+  blocked: "bad", failed: "bad", error: "bad", timed_out: "bad", completed_with_errors: "bad",
   // A rejection is the operator's own decision, not a failure.
   denied: "off", rejected: "off", cancelled: "off",
   disabled: "off", unavailable: "off", opted_out: "off", not_configured: "off",

@@ -29,13 +29,13 @@ function ActivityPage({ approvals, audit, onDecide, readOnly = false }) {
     <>
       <header className="page-head">
         <div>
-          <h2>Approvals & activity</h2>
+          <h1>Approvals & activity</h1>
           <p className="description">Decide what is waiting, then check everything NEXUS has run on your behalf.</p>
         </div>
       </header>
 
       <section aria-labelledby="activity-waiting">
-        <div className="section-head"><h3 id="activity-waiting">Needs your sign-off</h3><span className="section-note">{approvals.length} waiting</span></div>
+        <div className="section-head"><h2 id="activity-waiting">Needs your sign-off</h2><span className="section-note">{approvals.length} waiting</span></div>
         {approvals.length === 0
           ? <p className="empty-state">Nothing is waiting. Writes, messages and privileged actions stop here until you approve them.</p>
           : <div className="approval-list">{approvals.map((item) => <ApprovalCard key={item.id} item={item} onDecide={onDecide} readOnly={readOnly} />)}</div>}
@@ -43,7 +43,7 @@ function ActivityPage({ approvals, audit, onDecide, readOnly = false }) {
 
       <section aria-labelledby="activity-log">
         <div className="section-head">
-          <h3 id="activity-log">Activity log</h3>
+          <h2 id="activity-log">Activity log</h2>
           <div className="filters">
             <div className="segmented" role="group" aria-label="Filter by result">
               {FILTERS.map(([value, label]) => (

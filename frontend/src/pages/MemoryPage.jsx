@@ -1,20 +1,22 @@
+import { sentence } from "../format.js";
+
 function MemoryPage({ memories, form, setForm, onSave, onDelete }) {
   return (
     <>
       <header className="header">
         <div>
-          <h2>Memory</h2>
+          <h1>Memory</h1>
           <p className="description">Inspect and manage durable NEXUS knowledge.</p>
         </div>
       </header>
-      <form className="memory-form" onSubmit={onSave}>
-        <select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>
-          {['fact', 'preference', 'project', 'environment', 'architecture', 'note'].map((item) => <option key={item}>{item}</option>)}
-        </select>
-        <input required placeholder="Key" value={form.key} onChange={(event) => setForm({ ...form, key: event.target.value })} />
-        <input required placeholder="Memory content" value={form.content} onChange={(event) => setForm({ ...form, content: event.target.value })} />
-        <input type="number" min="1" max="10" value={form.importance} onChange={(event) => setForm({ ...form, importance: Number(event.target.value) })} />
-        <button type="submit">Remember</button>
+      <form className="form-row" onSubmit={onSave}>
+        <label className="field"><span>Kind</span><select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>
+          {['fact', 'preference', 'project', 'environment', 'architecture', 'note'].map((item) => <option key={item} value={item}>{sentence(item)}</option>)}
+        </select></label>
+        <label className="field"><span>Key</span><input required value={form.key} onChange={(event) => setForm({ ...form, key: event.target.value })} /></label>
+        <label className="field grow"><span>What to remember</span><input required value={form.content} onChange={(event) => setForm({ ...form, content: event.target.value })} /></label>
+        <label className="field"><span>Importance, 1 to 10</span><input type="number" min="1" max="10" value={form.importance} onChange={(event) => setForm({ ...form, importance: Number(event.target.value) })} /></label>
+        <button type="submit" className="btn primary">Remember</button>
       </form>
       <section className="memory-grid">
         {memories.map((memory) => (
