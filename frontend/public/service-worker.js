@@ -1,4 +1,4 @@
-const CACHE = "nexus-shell-v2.26";
+const CACHE = "nexus-shell-v2.36";
 const SHELL = ["/", "/manifest.webmanifest", "/nexus-icon.svg"];
 
 self.addEventListener("install", (event) => {

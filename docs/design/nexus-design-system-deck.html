@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXUS design system: Data-Dense Dashboard</title>
+<!-- Single source of truth for every colour, font and space in this deck. -->
+<link rel="stylesheet" href="../../assets/design-tokens.css">
+<link rel="stylesheet" href="../../frontend/node_modules/@fontsource/fira-sans/400.css">
+<link rel="stylesheet" href="../../frontend/node_modules/@fontsource/fira-sans/600.css">
+<link rel="stylesheet" href="../../frontend/node_modules/@fontsource-variable/fira-code/index.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--color-background); color: var(--color-foreground); font-family: var(--font-body); overflow: hidden; }
+  .slide-deck { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+  @media (min-width: 769px) {
+    .slide-deck { max-width: calc(100vh * 16 / 9); max-height: calc(100vw * 9 / 16); margin: auto; position: absolute; inset: 0; }
+  }
+  .slide { position: absolute; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 60px; opacity: 0; visibility: hidden; transition: opacity 0.4s; background: var(--color-background); overflow: hidden; }
+  .slide.active { opacity: 1; visibility: visible; }
+  .slide-content { width: 100%; max-width: 1000px; max-height: 100%; overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--space-2xl); }
+  h1, h2 { font-family: var(--font-heading); font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+  h1 { font-size: clamp(32px, 5.2vw, 68px); line-height: 1.1; }
+  h1 em { font-style: normal; box-shadow: inset 0 -0.16em 0 var(--color-accent); }
+  h2 { font-size: clamp(24px, 3.2vw, 44px); line-height: 1.15; }
+  p, li, td, th { font-size: clamp(15px, 1.5vw, 21px); line-height: 1.5; }
+  .muted { color: var(--color-muted-foreground); }
+  .grid { display: grid; gap: var(--space-xl); width: 100%; }
+  .two { grid-template-columns: 1fr 1fr; } .three { grid-template-columns: repeat(3, 1fr); }
+  .card { text-align: left; padding: var(--space-2xl); border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-card); }
+  .card h3 { font-family: var(--font-heading); font-size: clamp(15px, 1.5vw, 21px); margin-bottom: var(--space-md); }
+  .card ul { padding-left: 1.1em; display: grid; gap: var(--space-sm); }
+  .card.accent { border-color: var(--color-accent); }
+  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--space-lg); width: 100%; }
+  .swatch { border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; background: var(--color-card); text-align: left; }
+  .swatch i { display: block; height: clamp(56px, 9vh, 96px); }
+  .swatch b, .swatch code { display: block; padding: 0 var(--space-lg); font-size: clamp(12px, 1.1vw, 15px); }
+  .swatch b { padding-top: var(--space-md); } .swatch code { padding-bottom: var(--space-md); font-family: var(--font-heading); color: var(--color-muted-foreground); }
+  .layers { display: grid; gap: var(--space-md); width: min(100%, 760px); }
+  .layers div { padding: var(--space-xl); border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-card); text-align: left; }
+  .layers code, .mono { font-family: var(--font-heading); }
+  .specimen-code { font-family: var(--font-heading); font-weight: 600; font-size: clamp(40px, 6vw, 84px); line-height: 1; }
+  .specimen-sans { font-size: clamp(22px, 2.6vw, 36px); line-height: 1.3; }
+  .chart-container { width: min(100%, 860px); height: clamp(220px, 46vh, 420px); }
+  .btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 var(--space-2xl); border-radius: 8px; background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; font-size: clamp(15px, 1.5vw, 20px); }
+  .progress-bar { position: fixed; top: 0; left: 0; height: 3px; background: var(--color-primary); transition: width 0.3s; z-index: 1000; }
+  .nav-controls { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 20px; z-index: 1000; }
+  .nav-btn { background: var(--color-card); border: 1px solid var(--color-border); color: var(--color-primary); width: 44px; height: 44px; border-radius: 50%; cursor: pointer; font-size: 18px; }
+  .nav-btn:hover { background: var(--color-muted); }
+  .nav-btn:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+  .slide-counter { color: var(--color-muted-foreground); font-size: 14px; font-family: var(--font-heading); }
+  @media (max-width: 768px) {
+    .slide { padding: 32px 20px; } .two, .three { grid-template-columns: 1fr; } .swatches { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { .slide, .progress-bar { transition: none; } }
+</style>
+</head>
+<body>
+<div class="progress-bar" id="progressBar"></div>
+<div class="slide-deck">
+
+  <div class="slide active"><div class="slide-content">
+    <p class="mono muted">NEXUS · design system · 16 Nov 2026</p>
+    <h1>AI does the work.<br><em>You sign off.</em></h1>
+    <p class="muted">The new look: a data-dense dashboard in navy and amber, set in Fira Sans and Fira Code.</p>
+  </div></div>
+
+  <div class="slide"><div class="slide-content">
+    <h2>What changed from Grid Specimen</h2>
+    <div class="grid two">
+      <div class="card"><h3>Gone</h3><ul>
+        <li>The ruled construction grid behind every page</li>
+        <li>Numbers built cell by cell</li>
+        <li>Square corners and saturated blue fills</li>
+        <li>Inter and JetBrains Mono</li>
+      </ul></div>
+      <div class="card accent"><h3>In its place</h3><ul>
+        <li>A flat page with white cards, 12px corners and a light shadow</li>
+        <li>KPI cards with figures in Fira Code</li>
+        <li>Navy for structure, one amber action per screen</li>
+        <li>Fira Sans for sentences, Fira Code for headings and data</li>
+      </ul></div>
+    </div>
+  </div></div>
+
+  <div class="slide"><div class="slide-content">
+    <h2>Six colours carry the interface</h2>
+    <div class="swatches">
+      <div class="swatch"><i style="background: var(--color-primary)"></i><b>Primary</b><code data-token="--color-primary"></code></div>
+      <div class="swatch"><i style="background: var(--color-accent)"></i><b>Accent</b><code data-token="--color-accent"></code></div>
+      <div class="swatch"><i style="background: var(--color-foreground)"></i><b>Text</b><code data-token="--color-foreground"></code></div>
+      <div class="swatch"><i style="background: var(--color-background)"></i><b>Page</b><code data-token="--color-background"></code></div>
+      <div class="swatch"><i style="background: var(--color-muted)"></i><b>Muted</b><code data-token="--color-muted"></code></div>
+      <div class="swatch"><i style="background: var(--color-destructive)"></i><b>Destructive</b><code data-token="--color-destructive"></code></div>
+    </div>
+    <p class="muted">Amber means "do this" or "this is waiting for you". Two amber things on one screen means one is wrong.</p>
+  </div></div>
+
+  <div class="slide"><div class="slide-content">
+    <h2>Two fonts, one family</h2>
+    <p class="specimen-code">0123456789 AP-0142</p>
+    <p class="specimen-sans">Nothing is waiting for your sign-off.</p>
+    <p class="muted">Fira Code sets headings, figures, references and code. Fira Sans sets everything read as a sentence. Both ship inside the app, so it works offline.</p>
+  </div></div>
+
+  <div class="slide"><div class="slide-content">
+    <h2>Three layers of tokens</h2>
+    <div class="layers">
+      <div><b>Component</b> <span class="muted">hooks per component</span><br><code>--button-primary-bg: var(--color-accent)</code></div>
+      <div><b>Semantic</b> <span class="muted">what a value is for; the only layer dark mode changes</span><br><code>--color-accent: var(--amber-600)</code></div>
+      <div><b>Primitive</b> <span class="muted">raw values</span><br><code>--amber-600: #D97706</code></div>
+    </div>
+    <p class="muted">No component in <span class="mono">App.css</span> contains a raw colour. 153 spacing values now use the dense scale.</p>
+  </div></div>
+
+  <div class="slide"><div class="slide-content">
+    <h2>Every text pair clears 4.5 to 1</h2>
+    <div class="chart-container"><canvas id="contrastChart" role="img" aria-label="Bar chart of measured contrast ratios for nine colour pairs in light and dark themes. The lowest is 4.51 for warning text on its soft background in the light theme."></canvas></div>
+    <p class="muted">2,466 pieces of text checked across 17 pages in both themes: none below 4.5. All 17 pages pass the 390px phone check.</p>
+  </div></div>
+
+  <div class="slide"><div class="slide-content">
+    <h2>What is still open</h2>
+    <div class="grid three">
+      <div class="card"><h3>A real phone</h3><p class="muted">Touch sizes were checked in a 390px frame on a desktop browser, not on a device.</p></div>
+      <div class="card"><h3>Pages with data</h3><p class="muted">Media jobs, runner jobs, sent emails and plans had no local data to look at.</p></div>
+      <div class="card"><h3>Frontend tests</h3><p class="muted">There is no test runner for the interface, so a visual regression would not be caught.</p></div>
+    </div>
+    <span class="btn">Open the Briefing and judge it</span>
+  </div></div>
+
+</div>
+<div class="nav-controls">
+  <button class="nav-btn" onclick="prevSlide()" aria-label="Previous slide">←</button>
+  <span class="slide-counter"><span id="current">1</span> / <span id="total">7</span></span>
+  <button class="nav-btn" onclick="nextSlide()" aria-label="Next slide">→</button>
+</div>
+<script>
+  let current = 1;
+  const total = document.querySelectorAll('.slide').length;
+  document.getElementById('total').textContent = total;
+  function showSlide(n) {
+    current = Math.min(Math.max(n, 1), total);
+    document.querySelectorAll('.slide').forEach((s, i) => s.classList.toggle('active', i === current - 1));
+    document.getElementById('current').textContent = current;
+    document.getElementById('progressBar').style.width = (current / total * 100) + '%';
+  }
+  function nextSlide() { showSlide(current + 1); }
+  function prevSlide() { showSlide(current - 1); }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextSlide(); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.nav-controls')) nextSlide(); });
+  showSlide(Number(location.hash.slice(1)) || 1);
+
+  // Ratios computed from the token values on 16 Nov 2026. Chart colours are read from the tokens.
+  const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  document.querySelectorAll('[data-token]').forEach((el) => { el.textContent = token(el.dataset.token); });
+  if (window.Chart) {
+    Chart.defaults.font.family = token('--font-body').replace(/"/g, '');
+    Chart.defaults.color = token('--color-muted-foreground');
+    new Chart(document.getElementById('contrastChart'), {
+      type: 'bar',
+      data: {
+        labels: ['Text', 'Secondary text', 'Secondary on muted', 'Link', 'Primary button', 'Warning', 'Error', 'Success', 'Input outline'],
+        datasets: [
+          { label: 'Light', data: [10.36, 7.58, 6.5, 8.72, 6.59, 4.51, 5.3, 4.57, 3.46], backgroundColor: token('--color-primary') },
+          { label: 'Dark', data: [14.07, 7.98, 7.2, 7.89, 9.78, 8.31, 8.64, 9.62, 4.1], backgroundColor: token('--color-secondary') },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${c.parsed.y} to 1` } } },
+        scales: { y: { beginAtZero: true, title: { display: true, text: 'Contrast ratio (text needs 4.5, outlines 3)' }, grid: { color: token('--color-muted') } }, x: { grid: { display: false } } },
+      },
+    });
+  }
+</script>
+</body>
+</html>

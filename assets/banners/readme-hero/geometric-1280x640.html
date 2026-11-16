@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NEXUS banner, 1280 x 640</title>
+<!-- Fonts come from the app's own install so the export needs no network. -->
+<link rel="stylesheet" href="../../../frontend/node_modules/@fontsource/fira-sans/400.css">
+<link rel="stylesheet" href="../../../frontend/node_modules/@fontsource/fira-sans/600.css">
+<link rel="stylesheet" href="../../../frontend/node_modules/@fontsource-variable/fira-code/index.css">
+<link rel="stylesheet" href="../../../design-system/nexus/tokens.css">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1280px; height: 640px; overflow: hidden; background: var(--color-background); color: var(--color-foreground); font-family: "Fira Sans", sans-serif; }
+  .banner { position: relative; width: 1280px; height: 640px; display: grid; grid-template-columns: 1fr 470px; align-items: center; gap: 56px; padding: 0 128px; }
+  /* Critical content stays inside the central 80% (128px side margins, 64px top and bottom). */
+  .brand { display: flex; align-items: center; gap: 14px; font-family: "Fira Code Variable", monospace; font-weight: 700; font-size: 26px; letter-spacing: 0.06em; }
+  .brand img { width: 44px; height: 44px; }
+  h1 { margin-top: 36px; font-family: "Fira Code Variable", monospace; font-weight: 600; font-size: 46px; line-height: 1.16; white-space: nowrap; letter-spacing: -0.01em; }
+  h1 em { font-style: normal; box-shadow: inset 0 -10px 0 var(--color-accent); }
+  p { margin-top: 22px; max-width: 30em; font-size: 21px; line-height: 1.5; color: var(--color-muted-foreground); }
+  .cta { position: absolute; right: 128px; bottom: 64px; display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 8px; background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; font-size: 18px; }
+  .queue { display: grid; gap: 12px; margin-bottom: 72px; }
+  .row { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-card); box-shadow: 0 1px 2px rgb(0 0 0 / 0.05); font-size: 18px; }
+  .row b { font-weight: 600; }
+  .row span { font-family: "Fira Code Variable", monospace; font-size: 15px; font-weight: 600; }
+  .row i { width: 16px; height: 16px; background: currentColor; }
+  .ok { color: #15803D; } .ok b { color: var(--color-foreground); }
+  .wait { border-color: var(--color-accent); background: #FEF3C7; color: #B45309; } .wait b { color: var(--color-foreground); }
+  .wait i { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .off { color: var(--color-muted-foreground); } .off b { color: var(--color-foreground); }
+  .off i { background: none; border: 3px solid currentColor; }
+</style>
+</head>
+<body>
+<div class="banner">
+  <div>
+    <div class="brand"><img src="../../../docs/brand/nexus-mark.svg" alt="">NEXUS</div>
+    <h1>AI does the work.<br><em>You sign off.</em></h1>
+    <p>An operations layer for a business. Models, agents and automations run the work, and every write waits for a person.</p>
+  </div>
+  <div class="queue" aria-hidden="true">
+    <div class="row ok"><i></i><b>Index project</b><span>Ran</span></div>
+    <div class="row wait"><i></i><b>Send email to a contact</b><span>Needs sign-off</span></div>
+    <div class="row ok"><i></i><b>Check system health</b><span>Ran</span></div>
+    <div class="row off"><i></i><b>Delete a branch</b><span>Rejected by you</span></div>
+  </div>
+  <span class="cta">Read the docs</span>
+</div>
+</body>
+</html>
