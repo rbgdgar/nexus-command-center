@@ -1,16 +1,19 @@
 import StatePill from "../components/StatePill.jsx";
 import { displayName, sentence } from "../format.js";
 
+// The system report can be absent or partial (no backend, or a host that skips a reading).
+const reading = (value) => (Number.isFinite(value) ? Math.round(value) : null);
+
 function OperationsPage({ data, system, onRefresh }) {
   const services = data.services || [];
   const coreModels = (data.models || []).filter((model) => !model.synced);
   const syncedCount = (data.models || []).length - coreModels.length;
   const readyCount = services.filter((item) => item.state === "ready").length;
   const gauges = [
-    ["CPU in use, %", system ? Math.round(system.cpu.cpu_percent) : null],
-    ["Memory in use, %", system ? Math.round(system.memory.percent_used) : null],
-    ["RAM free, GB", system ? Math.round(system.memory.available_gb) : null],
-    ["Disk free, GB", system ? Math.round(system.disk.free_gb) : null],
+    ["CPU in use, %", reading(system?.cpu?.cpu_percent)],
+    ["Memory in use, %", reading(system?.memory?.percent_used)],
+    ["RAM free, GB", reading(system?.memory?.available_gb)],
+    ["Disk free, GB", reading(system?.disk?.free_gb)],
   ];
   return (
     <>
