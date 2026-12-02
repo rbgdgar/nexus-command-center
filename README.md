@@ -101,8 +101,8 @@ stores it in protected Media Studio storage rather than exposing a filesystem pa
 
 The existing authenticated NEXUS deployment is running at
 [nexus-command-center-r3h8.onrender.com](https://nexus-command-center-r3h8.onrender.com/).
-It still serves an earlier published build; the Briefing interface described
-below is in this repository and reaches that site at the next approved deploy.
+Render deploys it automatically from `main`, so it serves the Briefing interface
+described below.
 The protected application uses Gemini for online inference and Neon PostgreSQL
 for persistent data. Its public health endpoint is available at
 [`/health`](https://nexus-command-center-r3h8.onrender.com/health); application
