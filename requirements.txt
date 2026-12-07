@@ -29,7 +29,7 @@ pydantic-settings==2.15.0
 pydantic_core==2.46.4
 pystray==0.19.5
 Pygments==2.21.0
-python-dotenv==1.2.3
+python-dotenv==1.2.4
 python-multipart==0.0.32
 PyYAML==6.0.3
 rich==15.0.0
